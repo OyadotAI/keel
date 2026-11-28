@@ -96,8 +96,12 @@ pub(crate) fn tool_reply(
         .outcome
         .take()
         .unwrap_or_else(|| if ok { "completed" } else { "failed" }.into());
+    let text = output.text.clone();
     output.text = format!("{}\n\n{}", caption(&identity), output.text);
-    json!({"content":output.content(), "isError":!ok,"structuredContent":{"identity":identity,"outcome":outcome,"data":data}})
+    // The result's own text goes in the structured envelope too: a client that has structuredContent
+    // reads only that (Claude Code does), so a page read whose text lived only in `content` reached
+    // the agent as a frame list with no page text and no numbered elements.
+    json!({"content":output.content(), "isError":!ok,"structuredContent":{"identity":identity,"outcome":outcome,"data":data,"text":text}})
 }
 
 #[cfg(test)]
@@ -123,6 +127,30 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("not contacted")
+        );
+    }
+    #[test]
+    fn a_read_carries_its_page_text_in_the_structured_reply_a_client_may_read_alone() {
+        let reply = tool_reply(
+            Ok(Output {
+                text: "Example Domain\n[1] link More information".into(),
+                identity: Some(json!({"contacted":true,"browser":"Oya Browser"})),
+                data: Some(json!({"frames":[{"ref":"f-1","readable":true}],"read":1,"unread":0})),
+                ..Default::default()
+            }),
+            Some("a"),
+            Some("local_oya"),
+        );
+        assert_eq!(
+            reply["structuredContent"]["text"],
+            "Example Domain\n[1] link More information"
+        );
+        assert_eq!(reply["structuredContent"]["data"]["read"], 1);
+        assert!(
+            reply["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .ends_with("[1] link More information")
         );
     }
     #[test]
