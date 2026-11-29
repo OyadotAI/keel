@@ -2244,6 +2244,12 @@ h3 {
 .lane-row .lane-close:hover {
   color: var(--text);
 }
+/* Time since the last message, beside the close button's reserved space. */
+.lane-ago {
+  flex: none;
+  font: 400 var(--t-tiny) var(--mono);
+  color: var(--faint);
+}
 .lane-row .lane-close:active:not(:disabled) {
   transform: translateY(-50%) scale(0.92);
 }

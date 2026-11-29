@@ -3,7 +3,7 @@ import { AgentMark } from "./AgentMark";
 import { matchSessions } from "../history-search";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useOutsideWorkspace } from "./MoveProject";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { RESUME, resumeCommand, sessionForLane } from "../lane-names";
 import { AGENT_NAME, useStore, type Agent, type Session } from "../store";
@@ -311,8 +311,26 @@ function startRename(id: string) {
   useStore.setState({ renaming: id });
 }
 
+/// When the lane last heard anything: its last turn's end, or its start while it runs. A number,
+/// so the selector is stable between store updates.
+function lastAt(l?: Lane): number {
+  const t = l?.conv.turns.at(-1);
+  const start = t?.startedAt ? Date.parse(t.startedAt) : NaN;
+  return Number.isFinite(start) ? start + (t?.ms ?? 0) : 0;
+}
+
+// One clock for every row, so "4m" becomes "5m" on an idle lane nothing else re-renders.
+let minute = Date.now();
+const MINUTE_MS = 60_000;
+function onMinute(notify: () => void) {
+  const timer = setInterval(() => ((minute = Date.now()), notify()), MINUTE_MS);
+  return () => clearInterval(timer);
+}
+
 function LaneRow({ id }: { id: string }) {
   const l = useStore((s) => s.lanes[id]);
+  const last = useStore((s) => lastAt(s.lanes[id]));
+  useSyncExternalStore(onMinute, () => minute);
   const active = useStore((s) => s.active === id);
   const failed = useStore((s) => s.lanes[id]?.conv.turns.at(-1)?.gate?.status === "failed");
   const subText = useStore((s) => s.lanes[id] ? lastWord(s.lanes[id]) : "");
@@ -345,7 +363,7 @@ function LaneRow({ id }: { id: string }) {
         <span className="lane-title">{l.title}</span>
         {doing && <span className={`lane-sub ${tone}`}>{doing}</span>}
       </span>
-      {asking > 0 && <span className="count-pill">{asking}</span>}
+      {asking > 0 ? <span className="count-pill">{asking}</span> : last > 0 && <time className="lane-ago" dateTime={new Date(last).toISOString()} title={`Last message ${new Date(last).toLocaleString()}`}>{ago(new Date(last).toISOString())}</time>}
     </button>
     <button className="ghost lane-close" aria-label={`Close ${l.title}`} title={`Close lane (${label({ key: "w" })})`} onClick={() => ask("close")}>
       <Icon name="x" size={12} />
