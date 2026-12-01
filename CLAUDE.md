@@ -540,9 +540,14 @@ bundle identifier (`ai.oya.keel`) and Team ID, so the old updater accepts it as 
 and installs it in place; the release still writes a Sparkle `appcast.xml` for them. Changing the
 identifier strands every one of those installs on the last Swift build.
 
-**Crash and usage reporting is not ported yet.** The Swift app had a crash-report bar, Sentry and
-PostHog behind `Telemetry.swift`; the desktop app has none of them, and the daemon's
-`--sentry-dsn` is not passed. Do not describe reporting as present until it is.
+**Crash and usage reporting lives in the shell** (`desktop/src-tauri/src/telemetry.rs`): Sentry
+and PostHog, keys compiled in from `KEEL_SENTRY_DSN` / `KEEL_POSTHOG_KEY` / `KEEL_POSTHOG_HOST`
+(no key, SDK off), one switch each in Settings › Privacy. The page carries no SDK: it sends
+through `telemetry.ts`, which reports uncaught errors, **every error drawn on screen** (a watcher
+on `[role=alert]`, `.error` and error banners — a new error message is covered without a call
+site), a daemon that did not answer, and a few usage verbs. App-launched daemons get
+`--sentry-dsn` while the switch is on, so `report_failures` covers every failed request. Every
+message is redacted in the shell; events are verbs and counts, never content.
 
 Two rules the crashes taught: **WebKit's `takeSnapshot` returns nil for a rect outside the view
 and its async import force-unwraps it** — always the completion form, always clamped to bounds

@@ -30,10 +30,13 @@ When configured, crash reporting and usage reporting are **enabled by default**.
 independently in **Settings → Privacy**. Turning reporting off stops future reporting through that
 switch; it does not delete reports already delivered.
 
-App-launched daemons do not initialize a separate Sentry or PostHog client, so they cannot bypass
-those optional switches. A daemon manually launched with `keel serve --sentry-dsn` is a separate, explicit opt-in
-and is not controlled by the app's settings. Restart older app/daemon processes after upgrading
-to apply this change; changing files on disk does not stop an already-running older reporter.
+App-launched daemons receive the Sentry key only while crash reports are on, so they follow the
+same switch; a project already open picks up a change the next time it opens. A daemon manually
+launched with `keel serve --sentry-dsn` is a separate, explicit opt-in and is not controlled by the
+app's settings.
+
+Error messages the app shows you are reported (once per distinct message per session) after the
+desktop shell removes paths, URLs, quoted names, addresses and long identifiers from them.
 
 - **Sentry:** crash diagnostics, app/version tags, UI breadcrumbs, and selected failure events.
   The app disables default PII collection and performance tracing. Its failure-message helper

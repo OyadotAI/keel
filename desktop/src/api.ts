@@ -1,5 +1,6 @@
 // Talking to one project's daemon. Every request has a ceiling (`ORDINARY`, the same 90 s the
 // Swift client kept); the streams are the one deliberate exception and live in `stream.worker.ts`.
+import { report } from "./telemetry";
 
 export interface Endpoint {
   port: number;
@@ -45,6 +46,7 @@ export function url(ep: Endpoint, path: string, params?: Params): string {
 }
 
 async function request<T>(ep: Endpoint, method: string, path: string, params?: Params, body?: unknown, timeout = ORDINARY): Promise<T> {
+  // A failed answer the daemon reports itself (`report_failures`); no answer at all only the page sees.
   const response = await fetch(url(ep, path, params), {
     method,
     headers: {
@@ -53,6 +55,9 @@ async function request<T>(ep: Endpoint, method: string, path: string, params?: P
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
+  }).catch((e: unknown) => {
+    report(e, { failure: "daemon-unreachable", route: path.replace(/[0-9a-f-]{8,}/gi, ":id"), method }, "warning");
+    throw e;
   });
   const text = await response.text();
   // The daemon answers a failure in plain text that says what went wrong; that is the message.

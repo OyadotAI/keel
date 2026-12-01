@@ -26,6 +26,10 @@ ed25519-dalek = "2"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+# Crash reports and usage events (telemetry.rs). Sentry's panic integration catches the shell's own
+# panics; reqwest is already in the build through the updater and carries PostHog's events.
+sentry = { version = "0.34", default-features = false, features = ["backtrace", "contexts", "panic", "reqwest", "rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 
 # Where a child webview really is in the window (browser.rs, preview.rs): Tauri's sizes say the
 # window has no title bar while it has one, so placement is measured on the native views. Already

@@ -8,6 +8,7 @@ import { readSetup, readSetupRecord, type Readiness, type SetupRecord, type Warn
 import { childScope, disconnectedChildren, type ChildSnapshot } from "./subagents";
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
+import { report, track } from "./telemetry";
 import { type Endpoint, get, post, url, isRejected, HttpError } from "./api";
 import { decline, declined, rekey, rekeyDrafts, structural, type Moved, type MovePlan, type Moving, type Refusal } from "./relocate";
 import { useEditorFiles } from "./editor-files";
@@ -423,10 +424,12 @@ export const useStore = create<State>()((set, getState, api) => {
           throw new Error("That project is closed.");
         }
         project(path, { endpoint: ep, starting: false });
+        track("project_opened");
         watch(path, ep);
         return ep;
       })
       .catch((e) => {
+        report(e, { failure: "daemon-start" });
         project(path, { starting: false, error: String(e) });
         throw e instanceof Error ? e : new Error(String(e));
       })
@@ -820,6 +823,7 @@ export const useStore = create<State>()((set, getState, api) => {
     if (!l) return;
     const turns = l.conv.turns;
     const t = (key ? turns.find((x) => x.key === key) : undefined) ?? turns.at(-1);
+    if (t) track("turn_finished", { agent: l.agent ?? "claude", surface: l.interface, gate: t.gate?.status ?? "none", files: t.files.length, committed: !!t.commit, ms: t.ms, cost_usd: t.usage?.cost });
     const said = t && endBanner(t);
     if (said) void notify(l.title, said);
   }
@@ -827,6 +831,7 @@ export const useStore = create<State>()((set, getState, api) => {
   function announceStop(lid: string, why: string) {
     const l = getState().lanes[lid];
     if (!l) return;
+    track("turn_failed", { agent: l.agent ?? "claude", surface: l.interface });
     void needsYou(l.title, `Stopped: ${why.split("\n")[0].slice(0, 140)}`);
   }
 
@@ -845,6 +850,7 @@ export const useStore = create<State>()((set, getState, api) => {
   function announceCard(lid: string, p: Pending) {
     if (announced.has(p.id)) return;
     announced.add(p.id);
+    track("approval_shown", { tool: p.tool.startsWith("mcp__") ? "mcp" : p.tool, agent: getState().lanes[lid]?.agent ?? "claude" });
     const title = `${getState().lanes[lid]?.title ?? "A lane"} is waiting for you`;
     void needsYou(title, p.tool === "AskUserQuestion" ? "The agent asked a question." : p.tool === "BrowserChoice" ? "The agent wants to use a browser. Choose where this lane browses." : `Allow ${p.tool}${p.command ? `: ${p.command.slice(0, 80)}` : ""}?`);
   }
@@ -1659,6 +1665,7 @@ export const useStore = create<State>()((set, getState, api) => {
         // coming from Lovable expects, and undo needs a version to go back to. Every guard on the
         // automatic commit still applies — passing checks, only this turn's files, no hooks.
         const delivery = await post<{ accepted: boolean; running: boolean }>(ready.ep, "/api/chat/send", { ...receipt, lane: lid, provider: l.agent, auto_commit: true });
+        track("turn_started", { agent: l.agent ?? "claude", isolated: !!l.isolated, attachments: attachments?.length ?? 0 });
         lane(lid, (now) => ({ managed: true, receipt: undefined, running: (now.cursor ?? 0) > (l.cursor ?? 0) ? now.running : delivery.running, ...composerAfterSend(now, l, ownsDraft, submittedContext) }));
         follows.get(lid)?.close();
         follows.delete(lid);

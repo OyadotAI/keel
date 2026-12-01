@@ -1,0 +1,355 @@
+//! Crash reports (Sentry) and usage events (PostHog), behind one switch each.
+//!
+//! Both live here, in the shell, so a switch in Settings › Privacy silences everything at once:
+//! the shell's own panics, the page's errors (sent here through `telemetry_report`), the page's
+//! usage events (`telemetry_track`), and the daemons — which get `--sentry-dsn` from `daemon_args`
+//! only while crash reports are on. The page carries no SDK, so the launch bundle pays nothing.
+//!
+//! Keys are build inputs (`KEEL_SENTRY_DSN`, `KEEL_POSTHOG_KEY`, `KEEL_POSTHOG_HOST`), read with
+//! `option_env!`: a build without them — every developer's — reports nothing. Never a prompt, a
+//! path or a repository name: events are verbs and counts, and every message goes through `redact`.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tauri::Manager;
+
+const SENTRY_DSN: Option<&str> = option_env!("KEEL_SENTRY_DSN");
+const POSTHOG_KEY: Option<&str> = option_env!("KEEL_POSTHOG_KEY");
+const POSTHOG_HOST: Option<&str> = option_env!("KEEL_POSTHOG_HOST");
+const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
+/// A PostHog delivery that takes longer than this is dropped; an event is never worth a wait.
+const POSTHOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// Longest message or tag value sent anywhere.
+const MAX_TEXT: usize = 2000;
+
+fn configured(key: Option<&'static str>) -> Option<&'static str> {
+    key.filter(|k| !k.trim().is_empty())
+}
+
+/// The two switches and this install's random id, kept in the app's config folder.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Prefs {
+    /// On unless turned off, as the Swift app had it; docs/privacy.md says so.
+    #[serde(default = "on")]
+    crashes: bool,
+    #[serde(default = "on")]
+    usage: bool,
+    /// A random id, not derived from anything about the machine or the person.
+    #[serde(default)]
+    install: String,
+}
+
+fn on() -> bool {
+    true
+}
+
+/// What Settings › Privacy shows: the switches, and whether this build can report at all.
+#[derive(serde::Serialize)]
+pub struct Status {
+    crashes: bool,
+    usage: bool,
+    sentry: bool,
+    posthog: bool,
+}
+
+/// Live state: the prefs file, and the Sentry client while crash reports are on.
+pub struct Telemetry {
+    file: Option<PathBuf>,
+    prefs: Mutex<Prefs>,
+    sentry: Mutex<Option<sentry::ClientInitGuard>>,
+    http: reqwest::Client,
+}
+
+impl Telemetry {
+    fn prefs(&self) -> Prefs {
+        self.prefs.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Bring Sentry into line with the switch. Dropping the guard flushes and stops it.
+    fn apply(&self) {
+        let mut guard = self.sentry.lock().unwrap_or_else(|e| e.into_inner());
+        match (
+            self.prefs().crashes,
+            configured(SENTRY_DSN),
+            guard.is_some(),
+        ) {
+            (true, Some(dsn), false) => *guard = Some(start_sentry(dsn)),
+            (false, _, true) => *guard = None,
+            _ => {}
+        }
+    }
+
+    fn save(&self) {
+        let Some(file) = &self.file else { return };
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(&self.prefs()) {
+            let _ = std::fs::write(file, json);
+        }
+    }
+
+    /// The extra `keel serve` arguments: the DSN while crash reports are on, nothing otherwise.
+    /// A daemon already running keeps what it started with until its project is reopened.
+    pub fn daemon_args(&self) -> Vec<String> {
+        match configured(SENTRY_DSN) {
+            Some(dsn) if self.prefs().crashes => vec!["--sentry-dsn".into(), dsn.into()],
+            _ => vec![],
+        }
+    }
+}
+
+fn start_sentry(dsn: &str) -> sentry::ClientInitGuard {
+    let version = env!("CARGO_PKG_VERSION");
+    let guard = sentry::init((
+        dsn,
+        sentry::ClientOptions {
+            release: Some(format!("keel@{version}").into()),
+            environment: Some(
+                if cfg!(debug_assertions) {
+                    "development"
+                } else {
+                    "production"
+                }
+                .into(),
+            ),
+            send_default_pii: false,
+            traces_sample_rate: 0.0,
+            ..Default::default()
+        },
+    ));
+    sentry::configure_scope(|s| {
+        s.set_tag("app", "keel");
+        s.set_tag("component", "shell");
+        s.set_tag("version", version);
+        s.set_tag("os", std::env::consts::OS);
+    });
+    guard
+}
+
+/// Read the switches and start Sentry if it is wanted. Called from `setup`, before any page loads.
+pub fn start(app: &tauri::App) -> Telemetry {
+    let file = app
+        .path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join("telemetry.json"));
+    let mut prefs: Prefs = file
+        .as_ref()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or(Prefs {
+            crashes: true,
+            usage: true,
+            install: String::new(),
+        });
+    let fresh = prefs.install.is_empty();
+    if fresh {
+        let mut bytes = [0u8; 16];
+        let _ = getrandom::fill(&mut bytes);
+        prefs.install = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    }
+    let t = Telemetry {
+        file,
+        prefs: Mutex::new(prefs),
+        sentry: Mutex::new(None),
+        http: reqwest::Client::builder()
+            .timeout(POSTHOG_TIMEOUT)
+            .build()
+            .unwrap_or_default(),
+    };
+    if fresh {
+        t.save();
+    }
+    t.apply();
+    t
+}
+
+/// Strip what identifies a person or their work, keep what identifies the bug: paths, URLs,
+/// quoted names, addresses and long ids become `<x>`. Line by line, so a stack keeps its shape;
+/// the page's own bundle frames (`tauri://localhost/assets/…`) become `<x>` too, which costs
+/// file names and keeps function names.
+pub fn redact(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        for token in line.split_whitespace() {
+            let bare = token.trim_matches(|c: char| ",.()[]{}:;".contains(c));
+            let identifying = bare.starts_with('\'')
+                || bare.starts_with('"')
+                || bare.starts_with('`')
+                || bare.starts_with('~')
+                || bare.contains('/')
+                || bare.contains('\\')
+                || bare.contains('@')
+                || bare.chars().count() > 40
+                || (bare.chars().count() >= 8
+                    && bare
+                        .chars()
+                        .all(|c| c.is_ascii_hexdigit() || c == '-' || c == '_'));
+            out.push_str(if identifying { "<x>" } else { token });
+            out.push(' ');
+        }
+        out.push('\n');
+    }
+    out.trim().chars().take(MAX_TEXT).collect()
+}
+
+/// Tag values from the page: short, enum-like strings only, and redacted like everything else.
+fn clean_tags(tags: serde_json::Map<String, serde_json::Value>) -> Vec<(String, String)> {
+    tags.into_iter()
+        .take(20)
+        .map(|(k, v)| {
+            let v = match v {
+                serde_json::Value::String(s) => s,
+                other => other.to_string(),
+            };
+            (
+                k.chars().take(40).collect(),
+                redact(&v).chars().take(80).collect(),
+            )
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn telemetry_status(t: tauri::State<'_, Telemetry>) -> Status {
+    let p = t.prefs();
+    Status {
+        crashes: p.crashes,
+        usage: p.usage,
+        sentry: configured(SENTRY_DSN).is_some(),
+        posthog: configured(POSTHOG_KEY).is_some(),
+    }
+}
+
+/// Settings › Privacy. Takes effect at once for the shell and the page; a daemon picks it up the
+/// next time its project opens.
+#[tauri::command]
+pub fn telemetry_set(crashes: bool, usage: bool, t: tauri::State<'_, Telemetry>) -> Status {
+    {
+        let mut p = t.prefs.lock().unwrap_or_else(|e| e.into_inner());
+        p.crashes = crashes;
+        p.usage = usage;
+    }
+    t.save();
+    t.apply();
+    telemetry_status(t)
+}
+
+/// An error or warning from the page: an uncaught exception, a rejected promise, a failure the
+/// person was shown. `level` is `error` or `warning`.
+#[tauri::command]
+pub fn telemetry_report(
+    level: String,
+    message: String,
+    stack: Option<String>,
+    tags: Option<serde_json::Map<String, serde_json::Value>>,
+    t: tauri::State<'_, Telemetry>,
+) {
+    if !t.prefs().crashes || configured(SENTRY_DSN).is_none() {
+        return;
+    }
+    let level = if level == "error" {
+        sentry::Level::Error
+    } else {
+        sentry::Level::Warning
+    };
+    let message = redact(&message);
+    let stack = stack.map(|s| redact(&s));
+    let tags = clean_tags(tags.unwrap_or_default());
+    sentry::with_scope(
+        |scope| {
+            scope.set_tag("component", "page");
+            for (k, v) in &tags {
+                scope.set_tag(k, v);
+            }
+            if let Some(stack) = &stack {
+                scope.set_extra("stack", stack.clone().into());
+            }
+        },
+        || sentry::capture_message(&message, level),
+    );
+}
+
+/// A usage event for PostHog: a verb, with counts and enum-like strings as properties.
+#[tauri::command]
+pub fn telemetry_track(
+    event: String,
+    props: Option<serde_json::Map<String, serde_json::Value>>,
+    t: tauri::State<'_, Telemetry>,
+) {
+    let prefs = t.prefs();
+    let Some(key) = configured(POSTHOG_KEY) else {
+        return;
+    };
+    if !prefs.usage {
+        return;
+    }
+    let host = configured(POSTHOG_HOST)
+        .unwrap_or(DEFAULT_POSTHOG_HOST)
+        .trim_end_matches('/');
+    let mut properties: serde_json::Map<String, serde_json::Value> =
+        clean_tags(props.unwrap_or_default())
+            .into_iter()
+            .map(|(k, v)| (k, v.into()))
+            .collect();
+    for (k, v) in [
+        ("app", "keel"),
+        ("version", env!("CARGO_PKG_VERSION")),
+        ("os", std::env::consts::OS),
+        ("arch", std::env::consts::ARCH),
+    ] {
+        properties.insert(k.into(), v.into());
+    }
+    // No person profile: an install id is all this is.
+    properties.insert("$process_person_profile".into(), false.into());
+    let body = serde_json::json!({
+        "api_key": key,
+        "event": event.chars().take(60).collect::<String>(),
+        "distinct_id": prefs.install,
+        "properties": properties,
+    });
+    let request = t.http.post(format!("{host}/i/v0/e/")).json(&body);
+    // Fire and forget, off the window's thread; a failed event is not worth a retry.
+    tauri::async_runtime::spawn(async move {
+        let _ = request.send().await;
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact;
+
+    #[test]
+    fn redaction_keeps_the_sentence_and_drops_what_identifies() {
+        let out = redact(
+            "fatal: a branch named 'keel/add-billing' already exists at /Users/mk/Dev/app (see https://x.y/z) mk@getoya.ai 3f9a2c1d0e",
+        );
+        assert!(
+            out.starts_with("fatal: a branch named <x> already exists at <x>"),
+            "{out}"
+        );
+        for leak in [
+            "keel/add-billing",
+            "/Users",
+            "https",
+            "getoya",
+            "3f9a2c1d0e",
+        ] {
+            assert!(!out.contains(leak), "{leak} in {out}");
+        }
+    }
+
+    #[test]
+    fn redaction_keeps_a_stack_s_lines() {
+        let out = redact(
+            "TypeError: x is undefined\n  at reduce (tauri://localhost/assets/index-abc.js:1:2)",
+        );
+        assert_eq!(out.lines().count(), 2, "{out}");
+        assert!(
+            out.contains("at reduce") && !out.contains("assets"),
+            "{out}"
+        );
+    }
+}

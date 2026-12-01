@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { App } from "./ui/App";
+import { track, watchErrors, watchShownErrors } from "./telemetry";
 import "./styles.css";
 import "./workspace.css";
 import "./ide.css";
@@ -17,6 +18,9 @@ document.addEventListener("click", (e) => {
   if (/^https?:\/\//.test(a.href)) void openUrl(a.href);
 });
 
+watchErrors();
+watchShownErrors();
+track("app_opened");
 createRoot(document.getElementById("root")!).render(<App />);
 
 // The webview's own menu offers Reload and Inspect Element, neither of which belongs in an app.

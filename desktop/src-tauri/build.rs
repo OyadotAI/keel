@@ -23,6 +23,10 @@ fn main() {
         "browser_act",
         "browser_place",
         "browser_close",
+        "telemetry_status",
+        "telemetry_set",
+        "telemetry_report",
+        "telemetry_track",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

@@ -12,6 +12,7 @@ mod legacy;
 #[path = "../../../crates/keel-workspace/src/locations.rs"]
 mod locations;
 mod preview;
+mod telemetry;
 
 use std::collections::HashMap;
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -113,7 +114,11 @@ fn free_port() -> Result<u16, String> {
 /// Start a project's daemon, or return the one already running. Blocks until it accepts
 /// connections, on a thread of its own (`async`), never the window's.
 #[tauri::command(async)]
-fn open_project(path: String, daemons: tauri::State<'_, Daemons>) -> Result<Endpoint, String> {
+fn open_project(
+    path: String,
+    daemons: tauri::State<'_, Daemons>,
+    telemetry: tauri::State<'_, telemetry::Telemetry>,
+) -> Result<Endpoint, String> {
     let gate = daemons.gate(&path);
     let _starting = gate.lock().unwrap_or_else(|e| e.into_inner());
     {
@@ -139,6 +144,8 @@ fn open_project(path: String, daemons: tauri::State<'_, Daemons>) -> Result<Endp
             "--no-open",
             "--exit-on-stdin-eof",
         ])
+        // The daemon reports its own failures (`report_failures`) under the same switch.
+        .args(telemetry.daemon_args())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(if cfg!(debug_assertions) {
@@ -417,6 +424,12 @@ fn main() {
         .manage(Daemons::default())
         .manage(dropped::Dropped::default())
         .on_webview_event(dropped::record)
+        .setup(|app| {
+            use tauri::Manager;
+            let telemetry = telemetry::start(app);
+            app.manage(telemetry);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_project,
             close_project,
@@ -435,7 +448,11 @@ fn main() {
             preview::preview_msg,
             browser::browser_act,
             browser::browser_place,
-            browser::browser_close
+            browser::browser_close,
+            telemetry::telemetry_status,
+            telemetry::telemetry_set,
+            telemetry::telemetry_report,
+            telemetry::telemetry_track
         ])
         .build(context)
         .expect("the window")

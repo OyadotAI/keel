@@ -4,6 +4,7 @@ import { NotificationSetting } from "./NotificationSetting";
 import { BrowserPreference } from "./BrowserPreference";
 import { InterfaceSetting } from "./InterfaceSetting";
 import { AppearanceSetting } from "./AppearanceSetting";
+import { PrivacySetting } from "./PrivacySetting";
 import { useStore } from "../store";
 import { ClaudeSection, UpdatesSection } from "./SettingsServices";
 import { ProjectTrust } from "./settings/ProjectTrust";
@@ -27,7 +28,7 @@ export function Settings() {
     </header>
     <SettingsLayout
       trust={<><ProjectTrust key={project ?? "no-project"} project={project} name={name} endpoint={endpoint} error={connection.error} retry={connection.retry} /><QuickCommands key={`quick-${project ?? ""}`} project={project} /></>}
-      preferences={<><AppearanceSetting /><NotificationSetting /><InterfaceSetting applyToLane /><BrowserPreference /></>}
+      preferences={<><AppearanceSetting /><NotificationSetting /><InterfaceSetting applyToLane /><BrowserPreference /><PrivacySetting /></>}
       claude={endpoint ? <ClaudeSection key={project} ep={endpoint} /> : <p className="muted">{unavailable}</p>}
       updates={<UpdatesSection />}
     />
