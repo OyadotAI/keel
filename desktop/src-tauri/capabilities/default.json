@@ -11,6 +11,7 @@
     "core:window:allow-set-badge-count",
     "core:window:allow-request-user-attention",
     "dialog:allow-open",
+    "dialog:allow-confirm",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

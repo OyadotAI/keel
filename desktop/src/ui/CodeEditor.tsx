@@ -1,5 +1,6 @@
 /** A real editor with undo, syntax, local completion, inline AI and explicit conflict-safe saves. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirm } from "@tauri-apps/plugin-dialog";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState, Prec, Transaction, StateEffect } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
@@ -78,7 +79,9 @@ export default function CodeEditor({ lane, ep, wt, path, text, targetLine }: { l
     editor.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) }); editor.focus();
   }, [targetLine, key]);
   async function reload() {
-    if (file?.text !== file?.base && !window.confirm("Discard your unsaved edits and load the current file from disk?")) return;
+    // The plugin's own, awaited: in Tauri `window.confirm` is the plugin returning a promise, which
+    // is truthy, so the old check never stopped a reload and unsaved edits were thrown away.
+    if (file?.text !== file?.base && !(await confirm("Discard your unsaved edits and load the current file from disk?", { kind: "warning" }).catch(() => false))) return;
     setReloading(true);
     try { const latest = await get<{ text: string | null }>(ep, "/api/file", { path, wt }); if (latest.text !== null) useEditorFiles.getState().discard(key, latest.text); }
     catch (error) { setStatus(String(error)); }
