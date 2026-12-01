@@ -15,8 +15,8 @@
   <a href="https://github.com/OyadotAI/keel-releases/releases/latest"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows-black?style=flat" alt="macOS and Windows"></a>
   <a href="https://github.com/OyadotAI/keel/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat" alt="MIT license"></a>
   <a href="https://oyabrowser.com"><img src="https://img.shields.io/badge/sponsored%20by-OyaBrowser.com-7928CA?style=flat" alt="Sponsored by OyaBrowser.com"></a>
-  <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel.dmg"><img src="https://img.shields.io/badge/download-macOS-007AFF?style=flat" alt="Download Oya Factory for macOS"></a>
-  <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel-setup.exe"><img src="https://img.shields.io/badge/download-Windows-007AFF?style=flat" alt="Download Oya Factory for Windows"></a>
+  <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg"><img src="https://img.shields.io/badge/download-macOS-007AFF?style=flat" alt="Download Oya Factory for macOS"></a>
+  <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe"><img src="https://img.shields.io/badge/download-Windows-007AFF?style=flat" alt="Download Oya Factory for Windows"></a>
 </p>
 
 <p align="center"><b>Free. Open source. Always.</b><br>
@@ -25,8 +25,8 @@ Used daily by engineers at Oya.ai and Jumpermedia.co.</p>
 <p align="center">Sponsored by <a href="https://oyabrowser.com">OyaBrowser.com</a>.</p>
 
 <p align="center">
-  <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel.dmg"><b>Download for macOS</b></a>
-  · <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel-setup.exe"><b>Download for Windows</b></a>
+  <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg"><b>Download for macOS</b></a>
+  · <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe"><b>Download for Windows</b></a>
   · <a href="#see-it-in-action">Watch the demo</a>
   · <a href="#why-engineers-switch-from-cli--vs-code">Why switch</a>
   · <a href="#get-started">Get started</a>
@@ -181,7 +181,7 @@ Never take your hands off the keyboard. Press `⌘K` to search actions, files, a
 
 ## Get started in 60 seconds
 
-1. **Download Oya Factory** for [macOS](https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel.dmg) or [Windows](https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel-setup.exe), or build from source below. It updates itself after that.
+1. **Download Oya Factory** for [macOS](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg) or [Windows](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe), or build from source below. It updates itself after that.
 2. **Connect Claude.** Already signed in? Oya Factory detects your setup instantly. Otherwise, **Install Claude Code** and **Log in** from Settings (`⌘,`), via Anthropic's official installer and browser flow.
 3. **Open any repository.** Readiness offers **Add the team**, then start a lane, inspect past sessions, or follow an active terminal agent.
 

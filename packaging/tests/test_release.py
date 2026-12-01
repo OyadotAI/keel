@@ -13,7 +13,7 @@ WORKFLOW = ROOT / ".github/workflows/release.yml"
 BUNDLE = Path("desktop/src-tauri/target/universal-apple-darwin/release/bundle")
 APP_NAME = "Oya Factory"
 APP_IDENTIFIER = "ai.oya.factory"
-LEGACY_ARCHIVE = "Keel.app.tar.gz"
+LEGACY_ARCHIVE = "OyaFactory.app.tar.gz"  # what latest.json names; any name works
 
 
 class ReleaseBrandingTests(unittest.TestCase):

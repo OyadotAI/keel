@@ -151,12 +151,12 @@ jobs:
           sh packaging/test-staple-image.sh
           bundle=desktop/src-tauri/target/universal-apple-darwin/release/bundle
           mkdir -p out
-          cp "$bundle"/dmg/*.dmg out/Keel.dmg
-          cp "$bundle/macos/Oya Factory.app.tar.gz" out/Keel.app.tar.gz
-          cp "$bundle/macos/Oya Factory.app.tar.gz.sig" out/Keel.app.tar.gz.sig
-          xcrun notarytool submit out/Keel.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+          cp "$bundle"/dmg/*.dmg out/OyaFactory.dmg
+          cp "$bundle/macos/Oya Factory.app.tar.gz" out/OyaFactory.app.tar.gz
+          cp "$bundle/macos/Oya Factory.app.tar.gz.sig" out/OyaFactory.app.tar.gz.sig
+          xcrun notarytool submit out/OyaFactory.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
             --password "$APPLE_PASSWORD" --wait
-          sh packaging/staple-image.sh out/Keel.dmg
+          sh packaging/staple-image.sh out/OyaFactory.dmg
 
       # Swift testers: an installed Swift build updates through Sparkle from appcast.xml on this
       # same feed. This app has the Swift app's bundle identifier and Team ID, so Sparkle accepts
@@ -169,17 +169,21 @@ jobs:
           make sparkle-tools
           printf '%s' "$SPARKLE_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle_ed_key"
           chmod 600 "$RUNNER_TEMP/sparkle_ed_key"
-          mkdir -p "$RUNNER_TEMP/appcast" && cp out/Keel.dmg "$RUNNER_TEMP/appcast/"
+          mkdir -p "$RUNNER_TEMP/appcast" && cp out/OyaFactory.dmg "$RUNNER_TEMP/appcast/"
           packaging/sparkle/bin/generate_appcast --ed-key-file "$RUNNER_TEMP/sparkle_ed_key" \
             --download-url-prefix "https://github.com/$FEED/releases/download/$GITHUB_REF_NAME/" \
             "$RUNNER_TEMP/appcast"
           cp "$RUNNER_TEMP/appcast/appcast.xml" out/appcast.xml
           rm -f "$RUNNER_TEMP/sparkle_ed_key"
 
+      # The old name too, after the appcast so Sparkle lists one image: `latest/download/Keel.dmg`
+      # is in posted PR comments and old links.
       - name: Upload to the draft
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" out/* -R "$FEED" --clobber
+        run: |
+          cp out/OyaFactory.dmg out/Keel.dmg
+          gh release upload "$GITHUB_REF_NAME" out/* -R "$FEED" --clobber
 
   windows:
     needs: draft
@@ -230,8 +234,10 @@ jobs:
         run: |
           nsis=desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
           mkdir -p out
-          cp "$nsis"/*-setup.exe out/Keel-setup.exe
-          cp "$nsis"/*-setup.exe.sig out/Keel-setup.exe.sig
+          cp "$nsis"/*-setup.exe out/OyaFactory-setup.exe
+          cp "$nsis"/*-setup.exe.sig out/OyaFactory-setup.exe.sig
+          # The old name too: `latest/download/Keel-setup.exe` is in posted PR comments and old links.
+          cp out/OyaFactory-setup.exe out/Keel-setup.exe
           gh release upload "$GITHUB_REF_NAME" out/* -R "$FEED" --clobber
 
   # The CLI the review action downloads. 22.04 rather than latest, so the glibc it links against
@@ -290,17 +296,17 @@ jobs:
           mkdir -p out && cd out
           gh release download "$GITHUB_REF_NAME" -R "$FEED" --pattern '*.sig'
           base="https://github.com/$FEED/releases/download/$GITHUB_REF_NAME"
-          mac="$(cat Keel.app.tar.gz.sig)"
-          win="$(cat Keel-setup.exe.sig)"
+          mac="$(cat OyaFactory.app.tar.gz.sig)"
+          win="$(cat OyaFactory-setup.exe.sig)"
           jq -n --arg v "${GITHUB_REF_NAME#v}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg mac "$mac" --arg win "$win" --arg base "$base" '{
               version: $v,
               notes: "See the release on GitHub.",
               pub_date: $date,
               platforms: {
-                "darwin-aarch64": { signature: $mac, url: ($base + "/Keel.app.tar.gz") },
-                "darwin-x86_64": { signature: $mac, url: ($base + "/Keel.app.tar.gz") },
-                "windows-x86_64": { signature: $win, url: ($base + "/Keel-setup.exe") }
+                "darwin-aarch64": { signature: $mac, url: ($base + "/OyaFactory.app.tar.gz") },
+                "darwin-x86_64": { signature: $mac, url: ($base + "/OyaFactory.app.tar.gz") },
+                "windows-x86_64": { signature: $win, url: ($base + "/OyaFactory-setup.exe") }
               }
             }' > latest.json
           rm -f *.sig
@@ -313,8 +319,8 @@ jobs:
           cat > out/notes.md <<NOTES
           ## Download Oya Factory $v
 
-          - **macOS** (Apple silicon and Intel): [Keel.dmg]($base/Keel.dmg)
-          - **Windows**: [Keel-setup.exe]($base/Keel-setup.exe)
+          - **macOS** (Apple silicon and Intel): [OyaFactory.dmg]($base/OyaFactory.dmg)
+          - **Windows**: [OyaFactory-setup.exe]($base/OyaFactory-setup.exe)
 
           Oya Factory needs [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in.
           Installed copies download updates automatically — choose **Update now** in the header to install.
@@ -361,8 +367,8 @@ jobs:
           Signed builds of [Oya Factory](https://github.com/OyadotAI/keel), the agentic development environment.
           The current version is **$v**.
 
-          - **macOS** (Apple silicon and Intel, macOS 13+): [Download Keel.dmg]($latest/Keel.dmg)
-          - **Windows** (64-bit): [Download Keel-setup.exe]($latest/Keel-setup.exe)
+          - **macOS** (Apple silicon and Intel, macOS 13+): [Download OyaFactory.dmg]($latest/OyaFactory.dmg)
+          - **Windows** (64-bit): [Download OyaFactory-setup.exe]($latest/OyaFactory-setup.exe)
 
           Oya Factory needs [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in.
           Installed copies update themselves from this repository's releases.
@@ -382,7 +388,7 @@ jobs:
         run: |
           mkdir -p mirror
           GH_TOKEN="$FEED_TOKEN" gh release download "$GITHUB_REF_NAME" -R "$FEED" -D mirror \
-            --pattern 'Keel.dmg' --pattern 'Keel-setup.exe'
+            --pattern 'OyaFactory.dmg' --pattern 'OyaFactory-setup.exe'
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
           || gh release create "$GITHUB_REF_NAME" --verify-tag --title "Oya Factory ${GITHUB_REF_NAME#v}" \
                --notes-file out/notes.md --latest

@@ -1362,7 +1362,7 @@ const LOGO: &str = r#"<img src="https://raw.githubusercontent.com/OyadotAI/keel/
 
 /// Under every review, verdict or not. `latest` is always the app: review releases are
 /// published with `--latest=false` for exactly this reason.
-const DOWNLOAD: &str = "\n<sub>Reviewed by [Keel](https://github.com/OyadotAI/keel), the agentic development environment · Download the app: [macOS](https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel.dmg) · [Windows](https://github.com/OyadotAI/keel-releases/releases/latest/download/Keel-setup.exe)</sub>\n";
+const DOWNLOAD: &str = "\n<sub>Reviewed by [Keel](https://github.com/OyadotAI/keel), the agentic development environment · Download the app: [macOS](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg) · [Windows](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe)</sub>\n";
 
 /// GitHub refuses a comment past 65,536 characters; this leaves room for everything but the body.
 const COMMENT_MAX: usize = 60_000;
