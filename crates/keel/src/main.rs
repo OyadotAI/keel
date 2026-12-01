@@ -427,6 +427,11 @@ fn main() -> Result<()> {
                     dsn,
                     sentry::ClientOptions {
                         release: Some(format!("keel@{}", env!("CARGO_PKG_VERSION")).into()),
+                        // The hostname is usually the person's name; nothing here needs it.
+                        before_send: Some(std::sync::Arc::new(|mut e| {
+                            e.server_name = None;
+                            Some(e)
+                        })),
                         ..Default::default()
                     },
                 ));

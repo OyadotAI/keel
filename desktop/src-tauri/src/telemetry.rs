@@ -116,6 +116,7 @@ fn start_sentry(dsn: &str) -> sentry::ClientInitGuard {
             ),
             send_default_pii: false,
             traces_sample_rate: 0.0,
+            before_send: Some(std::sync::Arc::new(scrub)),
             ..Default::default()
         },
     ));
@@ -126,6 +127,21 @@ fn start_sentry(dsn: &str) -> sentry::ClientInitGuard {
         s.set_tag("os", std::env::consts::OS);
     });
     guard
+}
+
+/// The last word before anything leaves: no hostname (it is usually the person's name), and every
+/// message and exception value redacted — a panic's message quotes whatever it was handed.
+fn scrub(mut event: sentry::protocol::Event<'static>) -> Option<sentry::protocol::Event<'static>> {
+    event.server_name = None;
+    event.user = None;
+    event.message = event.message.map(|m| redact(&m));
+    for e in &mut event.exception.values {
+        e.value = e.value.as_deref().map(redact);
+    }
+    for b in &mut event.breadcrumbs.values {
+        b.message = b.message.as_deref().map(redact);
+    }
+    Some(event)
 }
 
 /// Read the switches and start Sentry if it is wanted. Called from `setup`, before any page loads.
@@ -173,26 +189,59 @@ pub fn start(app: &tauri::App) -> Telemetry {
 pub fn redact(text: &str) -> String {
     let mut out = String::new();
     for line in text.lines() {
+        // A quoted span is a name however many words it has: `'my secret project'` goes whole.
+        let mut quote: Option<char> = None;
         for token in line.split_whitespace() {
             let bare = token.trim_matches(|c: char| ",.()[]{}:;".contains(c));
-            let identifying = bare.starts_with('\'')
-                || bare.starts_with('"')
-                || bare.starts_with('`')
-                || bare.starts_with('~')
-                || bare.contains('/')
-                || bare.contains('\\')
-                || bare.contains('@')
-                || bare.chars().count() > 40
-                || (bare.chars().count() >= 8
-                    && bare
-                        .chars()
-                        .all(|c| c.is_ascii_hexdigit() || c == '-' || c == '_'));
-            out.push_str(if identifying { "<x>" } else { token });
+            if let Some(q) = quote {
+                if bare.ends_with(q) {
+                    quote = None;
+                }
+                continue;
+            }
+            let opens = bare.chars().next().filter(|c| "'\"`".contains(*c));
+            if let Some(q) = opens {
+                out.push_str("<x> ");
+                if bare.chars().count() == 1 || !bare.ends_with(q) {
+                    quote = Some(q);
+                }
+                continue;
+            }
+            out.push_str(if identifying(bare) { "<x>" } else { token });
             out.push(' ');
         }
         out.push('\n');
     }
     out.trim().chars().take(MAX_TEXT).collect()
+}
+
+/// Prefixes of credentials common enough to be pasted into an error by accident.
+const SECRET_PREFIXES: &[&str] = &[
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "github_pat_",
+    "sk-",
+    "xox",
+    "akia",
+    "phc_",
+    "bearer",
+];
+
+/// Whether one word could identify a person, their work or a credential. Deny-leaning: anything
+/// path-, address-, assignment- or id-shaped goes, and so does anything long.
+fn identifying(bare: &str) -> bool {
+    let lower = bare.to_ascii_lowercase();
+    let n = bare.chars().count();
+    bare.starts_with('~')
+        || bare.contains(['/', '\\', '@', '='])
+        || SECRET_PREFIXES.iter().any(|p| lower.starts_with(p))
+        || n > 24
+        || bare.chars().filter(|c| c.is_ascii_digit()).count() >= 4
+        || (n >= 8
+            && bare
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() || c == '-' || c == '_'))
 }
 
 /// Tag values from the page: short, enum-like strings only, and redacted like everything else.
@@ -339,6 +388,17 @@ mod tests {
         ] {
             assert!(!out.contains(leak), "{leak} in {out}");
         }
+    }
+
+    #[test]
+    fn redaction_takes_quoted_phrases_and_credentials_whole() {
+        let out = redact(
+            "could not open 'my secret project' with token=abc sk-live1 ghp_x1 at port 51234",
+        );
+        for leak in ["secret", "project", "abc", "sk-", "ghp_", "51234"] {
+            assert!(!out.contains(leak), "{leak} in {out}");
+        }
+        assert!(out.starts_with("could not open <x> with <x>"), "{out}");
     }
 
     #[test]
