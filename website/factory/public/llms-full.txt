@@ -1,6 +1,6 @@
 # Oya Factory: full description
 
-> Oya Factory is for AI-native teams that want to ship 100x faster and still keep the SDLC: a built-in team of agents around Claude Code, Codex, Antigravity and OpenCode, your checks on every turn, any turn rewindable. Free and open source for macOS and Windows.
+> Oya Factory is for AI-native teams that want to ship 100x faster and still keep the SDLC: a built-in team of agents around Claude Code, Codex, Antigravity and OpenCode, your checks on every turn, any turn rewindable. Free and open source for macOS, Windows and Linux.
 
 Website: https://oyafactory.com/
 Download: https://github.com/OyadotAI/keel-releases/releases/latest
@@ -108,7 +108,7 @@ Yes. It is MIT licensed, with no account, no license key and no limit on agent s
 
 ### Which platforms does it run on?
 
-macOS and Windows.
+macOS, Windows and Linux. On Linux it is an .rpm for Fedora, a .deb for Ubuntu and Debian, and an AppImage, all for x86_64.
 
 ### Does Oya Factory send my code anywhere?
 
@@ -170,11 +170,11 @@ Page: https://oyafactory.com/compare/orca/
 
 Conductor is a Mac app.Oya Factory is yours, everywhere.
 
-Conductor made parallel agents feel polished on a Mac. Oya Factory brings the same workflow to macOS and Windows, open source and free, and adds proof: your checks on every turn, and agents that never collide.
+Conductor made parallel agents feel polished on a Mac. Oya Factory brings the same workflow to macOS, Windows and Linux, open source and free, and adds proof: your checks on every turn, and agents that never collide.
 
-### macOS and Windows
+### macOS, Windows and Linux
 
-One app, one workflow, on both platforms. Conductor is macOS only.
+One app, one workflow, on all three. Conductor is macOS only.
 
 ### Free and open source
 
@@ -194,7 +194,7 @@ A readiness scan, an agent team and the skills your stack needs, added and kept 
 
 | | Oya Factory | Conductor |
 |---|---|---|
-| Platforms | macOS and Windows | macOS |
+| Platforms | macOS, Windows and Linux | macOS |
 | Licence | Open source, MIT | Not stated |
 | Price | Free | Paid Pro plan |
 | Runs entirely on your machine | Yes | Also offers cloud workspaces |
