@@ -34,6 +34,11 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 # Where a child webview really is in the window (browser.rs, preview.rs): Tauri's sizes say the
 # window has no title bar while it has one, so placement is measured on the native views. Already
 # in the build through wry, at these versions and features.
+# Placing child webviews (child.rs): Tauri packs them into the window's box on Linux, where a
+# position means nothing. Already in the build through wry and tao, at this version.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 # Native page snapshots reuse the binding crates already brought in by wry.

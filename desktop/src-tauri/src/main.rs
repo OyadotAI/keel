@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod child;
 mod dropped;
 mod legacy;
 #[path = "../../../crates/keel-workspace/src/locations.rs"]
@@ -314,6 +315,15 @@ fn signing_key() -> Result<ed25519_dalek::SigningKey, String> {
     Ok(ed25519_dalek::SigningKey::from_bytes(&seed))
 }
 
+/// Whether this copy can replace itself. A `.deb` or `.rpm` belongs to the system's package
+/// manager — the updater would hand it the AppImage, or ask for a password through `pkexec` —
+/// so the page checks for a newer version there and never downloads one.
+#[tauri::command]
+fn self_update() -> bool {
+    use tauri::utils::{config::BundleType, platform::bundle_type};
+    !matches!(bundle_type(), Some(BundleType::Deb | BundleType::Rpm))
+}
+
 #[derive(serde::Serialize)]
 struct Signed {
     signature: String,
@@ -321,8 +331,10 @@ struct Signed {
 }
 
 /// Sign a review packet's canonical JSON with this device's key. The page sends the bytes it
-/// will save; anyone with the public key can check they were not changed since.
-#[tauri::command]
+/// will save; anyone with the public key can check they were not changed since. Off the main
+/// thread: the key comes from the system keyring, and on Linux a locked Secret Service answers
+/// with a prompt of its own that a synchronous command would hold the window behind.
+#[tauri::command(async)]
 fn sign_packet(payload: String) -> Result<Signed, String> {
     use ed25519_dalek::Signer;
     let key = signing_key()?;
@@ -452,7 +464,8 @@ fn main() {
             telemetry::telemetry_status,
             telemetry::telemetry_set,
             telemetry::telemetry_report,
-            telemetry::telemetry_track
+            telemetry::telemetry_track,
+            self_update
         ])
         .build(context)
         .expect("the window")

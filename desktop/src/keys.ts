@@ -12,6 +12,9 @@ import { useIde } from "./ide";
 import { ideCommand } from "./ide-keys";
 
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+/// What "show this folder" is called here: Finder, Explorer, or — on Linux, where the file
+/// manager is whichever the desktop ships — just the file manager.
+export const REVEAL = MAC ? "Reveal in Finder" : /Win/.test(navigator.platform) ? "Show in Explorer" : "Show in file manager";
 
 export interface Chord {
   key: string;

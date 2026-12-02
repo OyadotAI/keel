@@ -23,7 +23,8 @@ export function BrowserPreferenceView({ state }: { state: State }) {
   return <section className="settings-section browser-preference">
     <h2>Browser for coding agents</h2>
     {!value && !state.error && <p className="muted">Checking for Oya Browser…</p>}
-    {value && <div className="browser-choice" role="radiogroup" aria-label="Browser for coding agents">
+    {value && !value.oya_offered && <p className="muted">Agents browse inside Oya Factory, in each lane's Browser tab. Sign-ins stay with each project. Oya Browser isn't available on Linux yet.</p>}
+    {value?.oya_offered && <div className="browser-choice" role="radiogroup" aria-label="Browser for coding agents">
       {option(null, "Ask each lane (recommended)", "The first time an agent in a lane needs a browser, Oya Factory asks where that lane should browse.")}
       {option("embedded", "Always Inside Oya Factory", "A browser in each lane's Browser tab. Sign-ins stay with each project.")}
       {option("local_oya", "Always Oya Browser", value.installation ? "The Oya app on your computer, with the accounts you're already signed into." : "Oya Browser isn't installed. Choose “Ask each lane” and Oya Factory offers to install it.", !value.installation)}
@@ -36,7 +37,8 @@ export function BrowserPreferenceView({ state }: { state: State }) {
 /** The lane's own switch, in the Browser tab's status row. Applies to the lane's next browser step. */
 export function BrowseIn({ state }: { state: State }) {
   const effective = state.value?.effective;
-  if (!state.value) return null;
+  // One browser means no choice to offer.
+  if (!state.value?.oya_offered) return null;
   const value = effective?.source === "none" ? "" : effective?.backend ?? "";
   return <label className="browse-in small">
     <span className="muted">Browse in</span>

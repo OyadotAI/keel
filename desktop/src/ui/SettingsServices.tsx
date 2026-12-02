@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { get, url, type Endpoint } from "../api";
 import { open as openStream } from "../streams";
-import { check, useUpdate } from "../update";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { check, DOWNLOAD_PAGE, useUpdate } from "../update";
 
 interface Claude {
   installed: boolean;
@@ -120,6 +121,8 @@ export function UpdatesSection() {
       ? "Checking…"
       : u.state === "current"
         ? "This is the latest version."
+        : u.state === "available"
+          ? `Oya Factory ${u.version} is out. This copy was installed from a system package, so download the new package to update.`
         : u.state === "downloading"
           ? `Downloading ${u.version}…`
           : u.state === "ready"
@@ -135,13 +138,14 @@ export function UpdatesSection() {
     <section className="settings-section">
       <h2>Updates</h2>
       <p className="small muted">
-        Oya Factory {version ?? "…"} · checks for a new version at launch and every six hours, downloads it in the background, and installs it when you restart.
+        Oya Factory {version ?? "…"} · checks for a new version at launch and every six hours{u.state === "available" ? "." : ", downloads it in the background, and installs it when you restart."}
       </p>
       <div className="form-row">
         <button onClick={() => void check()} disabled={u.state === "checking" || u.state === "downloading" || u.state === "ready" || u.state === "installing"}>
           Check for updates
         </button>
         {said && <span className="small faint">{said}</span>}
+        {u.state === "available" && <button onClick={() => void openUrl(DOWNLOAD_PAGE)}>Open the download page</button>}
       </div>
     </section>
   );

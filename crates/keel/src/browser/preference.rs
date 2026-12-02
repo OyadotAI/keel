@@ -73,6 +73,9 @@ fn change_at<T>(
 /// `None` is "Ask each lane", the default; `Some` is "Always …", which every lane without a
 /// choice of its own follows and so never sees the card.
 pub(super) fn save(selected: Option<Backend>, revision: u64) -> Result<Preference, String> {
+    if let Some(backend) = selected {
+        available(backend, super::detection::OFFERED)?;
+    }
     change(|record| {
         if record.revision != revision {
             return Err(
@@ -123,14 +126,34 @@ fn lane_choice(path: &Utf8Path) -> Result<Option<Backend>, String> {
 /// setting, else `None` — ask the person. Read on every call, so a switch in the Browser tab or a
 /// card answered a moment ago applies to the very next step, in every session the lane runs.
 pub(super) fn resolve(project: &Utf8Path, lane: &str) -> Result<Option<Backend>, String> {
-    resolve_at(&path()?, project, lane)
+    resolve_at(&path()?, project, lane, super::detection::OFFERED)
 }
-fn resolve_at(path: &Utf8Path, project: &Utf8Path, lane: &str) -> Result<Option<Backend>, String> {
+/// `offered` is whether Oya Browser exists for this OS. Where it does not, every lane browses
+/// Inside Keel whatever was saved — a choice synced or copied from another machine included —
+/// and nothing is asked, because a question with one answer is a toll. Read-side only: the saved
+/// files are left as they are, so Keel never rewrites a person's choice on its own.
+fn resolve_at(
+    path: &Utf8Path,
+    project: &Utf8Path,
+    lane: &str,
+    offered: bool,
+) -> Result<Option<Backend>, String> {
+    if !offered {
+        return Ok(Some(Backend::Embedded));
+    }
     Ok(lane_choice(&lane_path(path, project, lane)?)?.or(load(path)?.selected))
+}
+/// Refuses a browser this OS cannot have, so a choice that could never run is never saved.
+fn available(backend: Backend, offered: bool) -> Result<(), String> {
+    if backend == Backend::LocalOya && !offered {
+        return Err("Oya Browser isn’t available on Linux yet.".into());
+    }
+    Ok(())
 }
 
 /// Remember `backend` for this lane, from the card or the Browser tab.
 pub(super) fn set_lane(project: &Utf8Path, lane: &str, backend: Backend) -> Result<(), String> {
+    available(backend, super::detection::OFFERED)?;
     set_lane_at(&path()?, project, lane, backend)
 }
 fn set_lane_at(
@@ -172,21 +195,53 @@ mod tests {
         (dir, path)
     }
     #[test]
+    fn a_platform_without_oya_always_browses_inside_keel() {
+        let (_dir, path) = fixture();
+        let project = Utf8Path::new("/repo");
+        assert_eq!(
+            resolve_at(&path, project, "new", false).unwrap(),
+            Some(Backend::Embedded),
+            "no choice saved: nothing is asked"
+        );
+        set_lane_at(&path, project, "a", Backend::LocalOya).unwrap();
+        change_at(&path, |r| {
+            r.selected = Some(Backend::LocalOya);
+            Ok(())
+        })
+        .unwrap();
+        for lane in ["a", "new"] {
+            assert_eq!(
+                resolve_at(&path, project, lane, false).unwrap(),
+                Some(Backend::Embedded),
+                "{lane}: a saved Oya choice cannot run here"
+            );
+        }
+        assert_eq!(
+            resolve_at(&path, project, "a", true).unwrap(),
+            Some(Backend::LocalOya),
+            "the saved choice is left as it was"
+        );
+        assert!(available(Backend::LocalOya, false).is_err());
+        assert!(available(Backend::Embedded, false).is_ok());
+        assert!(available(Backend::LocalOya, true).is_ok());
+    }
+
+    #[test]
     fn a_lane_choice_outlives_its_session_and_two_lanes_differ() {
         let (_dir, path) = fixture();
         let project = Utf8Path::new("/repo");
         set_lane_at(&path, project, "a", Backend::LocalOya).unwrap();
         set_lane_at(&path, project, "b", Backend::Embedded).unwrap();
         assert_eq!(
-            resolve_at(&path, project, "a").unwrap(),
+            resolve_at(&path, project, "a", true).unwrap(),
             Some(Backend::LocalOya)
         );
         assert_eq!(
-            resolve_at(&path, project, "b").unwrap(),
+            resolve_at(&path, project, "b", true).unwrap(),
             Some(Backend::Embedded)
         );
         assert_eq!(
-            resolve_at(&path, Utf8Path::new("/other"), "a").unwrap(),
+            resolve_at(&path, Utf8Path::new("/other"), "a", true).unwrap(),
             None,
             "per project"
         );
@@ -204,7 +259,7 @@ mod tests {
         let (_dir, path) = fixture();
         let project = Utf8Path::new("/repo");
         assert_eq!(
-            resolve_at(&path, project, "new").unwrap(),
+            resolve_at(&path, project, "new", true).unwrap(),
             None,
             "ask each lane by default"
         );
@@ -214,12 +269,12 @@ mod tests {
         })
         .unwrap();
         assert_eq!(
-            resolve_at(&path, project, "new").unwrap(),
+            resolve_at(&path, project, "new", true).unwrap(),
             Some(Backend::Embedded)
         );
         set_lane_at(&path, project, "new", Backend::LocalOya).unwrap();
         assert_eq!(
-            resolve_at(&path, project, "new").unwrap(),
+            resolve_at(&path, project, "new", true).unwrap(),
             Some(Backend::LocalOya),
             "the lane wins"
         );

@@ -27,6 +27,7 @@ fn main() {
         "telemetry_set",
         "telemetry_report",
         "telemetry_track",
+        "self_update",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

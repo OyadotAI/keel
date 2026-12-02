@@ -32,6 +32,7 @@
     "allow-telemetry-set",
     "allow-telemetry-report",
     "allow-telemetry-track",
+    "allow-self-update",
     "allow-close-project",
     "allow-stop-all",
     "allow-scratch-dir",

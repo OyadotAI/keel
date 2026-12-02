@@ -3,6 +3,9 @@
 #[path = "../src/browser.rs"]
 mod browser;
 #[cfg(target_os = "macos")]
+#[path = "../src/child.rs"]
+mod child;
+#[cfg(target_os = "macos")]
 #[path = "../src/preview.rs"]
 mod preview;
 #[cfg(target_os = "macos")]

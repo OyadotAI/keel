@@ -82,8 +82,10 @@ fn store_key(project: &str) -> [u8; 16] {
     hash.to_be_bytes()
 }
 
-/// Existing Windows project cookies retain their storage namespace across the requested bundle rename.
-#[cfg(any(windows, test))]
+/// Existing Windows project cookies retain their storage namespace across the requested bundle
+/// rename. Linux uses the same layout: WebKitGTK keys a web context by its data directory, so a
+/// directory per project is what keeps two projects' logins apart there too.
+#[cfg(any(not(target_os = "macos"), test))]
 fn browser_profile_directory(local_data: &std::path::Path, project: &str) -> std::path::PathBuf {
     const LEGACY_BROWSER_NAMESPACE: &str = "ai.oya.keel";
     local_data
@@ -92,8 +94,8 @@ fn browser_profile_directory(local_data: &std::path::Path, project: &str) -> std
         .join(hex(store_key(project)))
 }
 
-/// The Windows data directory's name; macOS takes the key itself.
-#[cfg_attr(not(windows), allow(dead_code))]
+/// The data directory's name on Windows and Linux; macOS takes the key itself.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn hex(key: [u8; 16]) -> String {
     key.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -226,13 +228,11 @@ async fn create(
     {
         builder = builder.data_store_identifier(store_key(project));
     }
-    #[cfg(windows)]
+    #[cfg(not(target_os = "macos"))]
     {
         let root = app.path().local_data_dir().map_err(|e| e.to_string())?;
         builder = builder.data_directory(browser_profile_directory(&root, project));
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
-    let _ = project;
     window
         .add_child(
             builder,
@@ -243,6 +243,13 @@ async fn create(
     let view = app
         .get_webview(label)
         .ok_or("The native browser closed during initialization.")?;
+    crate::child::adopt(
+        &view,
+        tauri::Rect {
+            position: LogicalPosition::new(OFF.0, OFF.1).into(),
+            size: viewport::initial_size(label).into(),
+        },
+    )?;
     if let Err(why) = debug::install(&view).await {
         let _ = view.close();
         return Err(why);

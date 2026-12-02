@@ -3,11 +3,15 @@
 // every agent the app is running, so it is never Oya Factory's decision to make.
 
 import { useSyncExternalStore } from "react";
+import { MAC } from "./keys";
 
 export type Update =
   | { state: "idle" }
   | { state: "checking" }
   | { state: "current" }
+  /// A newer version exists and this copy cannot install it: a .deb or .rpm, which the system's
+  /// package manager owns. Said, with the way to get it, and never downloaded.
+  | { state: "available"; version: string }
   | { state: "downloading"; version: string }
   | { state: "ready"; version: string; notes?: string }
   | { state: "installing"; version: string }
@@ -37,6 +41,9 @@ export async function check(): Promise<void> {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check({ timeout: 30_000 });
     if (!update) return put({ state: "current" });
+    // Before the download, not after: the feed's Linux entry is the AppImage, and a package
+    // install handed those bytes fails at "Update now" — an offer that cannot be taken.
+    if ((await canSelfUpdate()) === false) return put({ state: "available", version: update.version });
     put({ state: "downloading", version: update.version });
     await update.download();
     pending = update;
@@ -47,6 +54,20 @@ export async function check(): Promise<void> {
 }
 
 let pending: { install(): Promise<void> } | undefined;
+
+/// Where a copy that cannot update itself gets the next one.
+export const DOWNLOAD_PAGE = "https://github.com/OyadotAI/keel-releases/releases/latest";
+
+/// Whether this copy replaces itself, asked of the shell (`self_update`), which reads how it was
+/// packaged. An answer that is not a plain `false` means it does, as every build before did.
+async function canSelfUpdate(): Promise<unknown> {
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("self_update");
+  } catch {
+    return true;
+  }
+}
 
 /// Install what was downloaded and start again on it.
 export async function restart(): Promise<void> {
@@ -65,7 +86,7 @@ export async function restart(): Promise<void> {
     // Said, not swallowed: an app run from the disk image, or one macOS moved aside on first
     // launch, cannot replace itself, and a button that does nothing when clicked is worse.
     pending = undefined;
-    put({ state: "failed", why: `The update could not install: ${e instanceof Error ? e.message : String(e)}. Move Oya Factory to Applications and try again.` });
+    put({ state: "failed", why: `The update could not install: ${e instanceof Error ? e.message : String(e)}. ${MAC ? "Move Oya Factory to Applications and try again." : `Download the new version from ${DOWNLOAD_PAGE}.`}` });
   }
 }
 

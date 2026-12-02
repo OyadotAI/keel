@@ -181,8 +181,7 @@ async fn resize(
     shown: bool,
 ) -> Result<(), String> {
     if let Some((width, height)) = size {
-        view.set_size(LogicalSize::new(width, height))
-            .map_err(|e| e.to_string())?;
+        crate::child::set_size(view, LogicalSize::new(width, height))?;
         park(view).await
     } else if shown {
         if let Some(bounds) = bounds {
@@ -193,11 +192,13 @@ async fn resize(
         let size = bounds.map(|bounds| bounds.rect().size).unwrap_or_else(|| {
             LogicalSize::new(super::DEFAULT_SIZE.0, super::DEFAULT_SIZE.1).into()
         });
-        view.set_bounds(tauri::Rect {
-            position: LogicalPosition::new(OFF.0, OFF.1).into(),
-            size,
-        })
-        .map_err(|e| e.to_string())
+        crate::child::set_bounds(
+            view,
+            tauri::Rect {
+                position: LogicalPosition::new(OFF.0, OFF.1).into(),
+                size,
+            },
+        )
     }
 }
 
@@ -253,14 +254,12 @@ pub async fn refresh(app: &tauri::AppHandle, label: &str) {
 
 /// Keep parked content below native title-bar insets so CSS dimensions equal the requested viewport.
 pub(super) async fn park(view: &tauri::Webview) -> Result<(), String> {
-    view.set_position(LogicalPosition::new(OFF.0, OFF.1))
-        .map_err(|e| e.to_string())?;
+    crate::child::set_position(view, LogicalPosition::new(OFF.0, OFF.1))?;
     #[cfg(target_os = "macos")]
     {
         let top = parked_inset(view).await?;
         if top > 0.0 {
-            view.set_position(LogicalPosition::new(OFF.0, OFF.1 + top))
-                .map_err(|e| e.to_string())?;
+            crate::child::set_position(view, LogicalPosition::new(OFF.0, OFF.1 + top))?;
             let _ = parked_inset(view).await?;
         }
     }

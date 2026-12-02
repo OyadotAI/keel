@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { restart, useUpdate } from "../update";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { DOWNLOAD_PAGE, restart, useUpdate } from "../update";
 import { useStore } from "../store";
 import { Dialog } from "./kit";
 
@@ -14,6 +15,12 @@ export function UpdateButton() {
       </button>
     );
   if (u.state === "installing") return <button className="update" disabled aria-live="polite">Installing…</button>;
+  if (u.state === "available")
+    return (
+      <button className="update" onClick={() => void openUrl(DOWNLOAD_PAGE)} title={`Oya Factory ${u.version} is out. This copy was installed from a system package, so it can't update itself. Download the new package to update.`}>
+        Update available
+      </button>
+    );
   if (u.state !== "ready") return null;
   return (
     <>

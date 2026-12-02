@@ -5,8 +5,8 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useStore } from "../store";
 import { refusalText, warningText } from "../relocate";
 import { Banner, Dialog } from "./kit";
+import { REVEAL } from "../keys";
 
-const REVEAL = navigator.userAgent.includes("Mac") ? "Reveal in Finder" : "Show in Explorer";
 const nameOf = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /// Mounted at the app's root rather than on the project row: a move re-files the row under its

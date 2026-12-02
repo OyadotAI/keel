@@ -58,7 +58,7 @@ pub(crate) async fn place(view: &tauri::Webview, bounds: &Bounds) -> Result<(), 
         .rect()
     };
     let dy = *CORRECTION.lock().unwrap_or_else(|e| e.into_inner());
-    view.set_bounds(at(dy)).map_err(|e| e.to_string())?;
+    crate::child::set_bounds(view, at(dy))?;
     #[cfg(target_os = "macos")]
     {
         if let Some((top, page_height)) = measured_top(view).await {
@@ -71,7 +71,7 @@ pub(crate) async fn place(view: &tauri::Webview, bounds: &Bounds) -> Result<(), 
             if error.abs() > 0.5 {
                 let fixed = dy - error;
                 *CORRECTION.lock().unwrap_or_else(|e| e.into_inner()) = fixed;
-                view.set_bounds(at(fixed)).map_err(|e| e.to_string())?;
+                crate::child::set_bounds(view, at(fixed))?;
             }
         }
     }
@@ -200,6 +200,7 @@ fn show_or_create(
     let view = window
         .add_child(builder, rect.position, rect.size)
         .map_err(|e| e.to_string())?;
+    crate::child::adopt(&view, rect)?;
     Ok((view, false))
 }
 

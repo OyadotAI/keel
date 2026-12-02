@@ -10,6 +10,8 @@ export const BROWSER_CHOICE = "BrowserChoice";
 export interface BrowserPreference {
   selected: BrowserBackend | null; revision: number;
   installation: { application: string; executable: string } | null;
+  /** Whether Oya Browser exists for this OS at all (the daemon's `detection::OFFERED`); false on Linux. */
+  oya_offered: boolean;
   detection_error: string | null; connection_state: string; connection_message: string;
   /** The browser the lane's next step uses — `null` when it hasn't chosen and will ask — and whose choice that is. */
   effective: { backend: BrowserBackend | null; source: "lane" | "default" | "none"; url: string | null; busy: boolean };

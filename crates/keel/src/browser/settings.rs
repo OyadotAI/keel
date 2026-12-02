@@ -21,6 +21,9 @@ pub(crate) struct Status {
     selected: Option<Backend>,
     revision: u64,
     installation: Option<detection::Installation>,
+    /// Whether Oya Browser exists for this OS. The page hides every Oya choice when it does not,
+    /// and makes no OS check of its own.
+    oya_offered: bool,
     detection_error: Option<String>,
     connection_state: String,
     connection_message: String,
@@ -94,6 +97,7 @@ pub(crate) async fn status(
         selected: preference.selected,
         revision: preference.revision,
         installation,
+        oya_offered: detection::OFFERED,
         detection_error,
         connection_state,
         connection_message,

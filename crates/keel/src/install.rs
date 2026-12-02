@@ -103,6 +103,14 @@ const TABLE: &[(&str, &str, &str, &str)] = &[
 ];
 /// The installer for `program` on this OS, whether or not it is installed.
 pub fn for_program(program: &str) -> Option<Installer> {
+    installer(program, crate::browser::OYA_OFFERED)
+}
+/// `oya_offered` is whether Oya Browser exists for this OS: where it does not there is no
+/// installer for it, rather than the macOS one run on Linux.
+fn installer(program: &str, oya_offered: bool) -> Option<Installer> {
+    if program == "oya" && !oya_offered {
+        return None;
+    }
     let (_, who, unix, windows) = TABLE.iter().find(|(p, ..)| *p == program)?;
     // `xcode-select` is macOS's: on Linux git comes from the distribution, which Keel leaves alone.
     if program == "git" && cfg!(all(unix, not(target_os = "macos"))) {
@@ -311,6 +319,13 @@ mod tests {
             assert!(script.contains("did not match its checksum"), "{script}");
         }
         assert_eq!(needed("codex"), ["git", "codex"], "git before the agent");
+    }
+
+    #[test]
+    fn no_oya_installer_where_oya_is_not_offered() {
+        assert_eq!(installer("oya", false), None);
+        assert!(installer("oya", true).is_some());
+        assert!(installer("claude", false).is_some(), "agents still install");
     }
 
     #[cfg(unix)]

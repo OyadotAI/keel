@@ -12,6 +12,11 @@ use std::{process::Command, time::Duration};
 const DETECT_WAIT: Duration = Duration::from_secs(3);
 #[cfg(any(target_os = "macos", windows))]
 const OUTPUT_BYTES: usize = 64 * 1024;
+/// Whether Oya Browser exists for this OS at all. The one place that answers it: Oya ships for
+/// macOS and Windows and publishes no Linux build (its `latest-linux.yml` feed is a 404), so on
+/// Linux a lane browses Inside Keel, nothing offers Oya, and nothing tries to install it — the
+/// "installer" there was the macOS script, `ditto` and `codesign` included.
+pub(crate) const OFFERED: bool = cfg!(any(target_os = "macos", windows));
 #[derive(Clone, Serialize)]
 pub(super) struct Installation {
     pub application: String,

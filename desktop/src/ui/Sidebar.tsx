@@ -12,7 +12,7 @@ import { Floating } from "./Menu";
 import { LaneViewSwitch } from "./LaneViewSwitch";
 import { SetupBadge } from "./SetupWarnings";
 import { Icon } from "./icons";
-import { label } from "../keys";
+import { label, REVEAL } from "../keys";
 import { cycle } from "./App";
 import { activity, waiting, memberInvocations } from "../activity";
 import { BrandMark } from "./BrandMark";
@@ -460,7 +460,6 @@ function History({ path, sessions }: { path: string; sessions?: Session[] }) {
   );
 }
 
-const REVEAL = navigator.userAgent.includes("Mac") ? "Reveal in Finder" : "Show in Explorer";
 
 /// Where a right-click happened, as the zero-size anchor `Floating` opens at.
 function pointer(e: { clientX: number; clientY: number }): DOMRect {

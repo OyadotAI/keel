@@ -30,6 +30,7 @@ pub(crate) use bindings::{
     alias as session_alias, id as binding_id, instructions, prepare, release,
 };
 pub(crate) use choice::{oya_app, oya_installed};
+pub(crate) use detection::OFFERED as OYA_OFFERED;
 pub(crate) use output::SCREENSHOT_WIRE_BYTES;
 pub use output::{Image, Output};
 pub(crate) use reply::{selected as selected_backend, tool_reply};

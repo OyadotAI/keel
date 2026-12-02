@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 const mocks = vi.hoisted(() => ({ check: vi.fn(), invoke: vi.fn(), relaunch: vi.fn() }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: mocks.check }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
+// The recovery sentence differs by OS; these tests pin the macOS one wherever they run.
+vi.mock("./keys", () => ({ MAC: true }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: mocks.relaunch }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
@@ -19,7 +21,7 @@ it("downloads once, then stops agents, installs and relaunches only on request",
   const download = vi.fn(async () => { order.push("download"); });
   const install = vi.fn(async () => { order.push("install"); });
   mocks.check.mockResolvedValue({ version: "9.0.0", download, install });
-  mocks.invoke.mockImplementation(async () => { order.push("stop"); });
+  mocks.invoke.mockImplementation(async (command: string) => { if (command === "stop_all") order.push("stop"); });
   mocks.relaunch.mockImplementation(async () => { order.push("relaunch"); });
   const update = await import("./update");
   await update.check();
@@ -31,13 +33,26 @@ it("downloads once, then stops agents, installs and relaunches only on request",
   expect(mocks.invoke).toHaveBeenCalledWith("stop_all");
 });
 
+it("a package install says a version is out and never downloads it", async () => {
+  const download = vi.fn();
+  mocks.check.mockResolvedValue({ version: "9.0.0", download, install: vi.fn() });
+  mocks.invoke.mockImplementation(async (command: string) => (command === "self_update" ? false : undefined));
+  const update = await import("./update");
+  await update.check();
+  expect(download).not.toHaveBeenCalled();
+  function State() { return createElement("p", null, update.useUpdate().state); }
+  expect(renderToStaticMarkup(createElement(State))).toContain("available");
+  await update.restart();
+  expect(mocks.invoke).not.toHaveBeenCalledWith("stop_all");
+});
+
 it("never stops agents or installs when the download failed", async () => {
   const install = vi.fn();
   mocks.check.mockResolvedValue({ version: "9.0.0", download: vi.fn().mockRejectedValue(new Error("offline")), install });
   const update = await import("./update");
   await update.check();
   await update.restart();
-  expect(mocks.invoke).not.toHaveBeenCalled();
+  expect(mocks.invoke).not.toHaveBeenCalledWith("stop_all");
   expect(install).not.toHaveBeenCalled();
 });
 
