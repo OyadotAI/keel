@@ -72,7 +72,7 @@ code { font: 0.88em var(--mono); padding: 1px 5px; border-radius: 4px; backgroun
 @supports (animation-timeline: scroll()) { .progress { animation: progress linear both; animation-timeline: scroll(root); } }
 @keyframes progress { to { transform: scaleX(1); } }
 .eyebrow { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 28px; padding: 6px 14px; border-radius: 999px; font-size: 14px; color: var(--dim); box-shadow: inset 0 0 0 1px var(--hairline); }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 12px var(--lime); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
 h1 { margin: 0 auto; max-width: 16ch; font-size: clamp(48px, 8.6vw, 124px); line-height: 0.94; font-weight: 750; letter-spacing: -0.05em; text-wrap: balance; }
 h1 em { font-style: normal; color: var(--lime); }
 /* The set-up line: quieter and smaller, so the question and its lime payoff land. */
@@ -97,7 +97,7 @@ h1 em { font-style: normal; color: var(--lime); }
 
 /* The product, framed the way the app frames its own panes. */
 .shot { margin-top: 0; margin-bottom: 0; }
-.shot img { display: block; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 0 0 1px var(--hairline), 0 40px 120px color-mix(in srgb, var(--lime) 9%, transparent); }
+.shot img { display: block; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 0 0 1px var(--hairline), 0 40px 120px rgb(0 0 0 / 45%); }
 
 .agents { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 20px; margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--hairline); }
 .agents p { margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
@@ -110,7 +110,7 @@ h1 em { font-style: normal; color: var(--lime); }
 .reveal figure { margin-block: 0; }
 /* The horizon the window rises from: one wide lime glow behind its top edge. */
 .reveal::before { content: ""; position: absolute; inset: -260px 0 auto; height: 620px; z-index: -1; background: radial-gradient(ellipse 44% 50% at 50% 50%, color-mix(in srgb, var(--lime) 24%, transparent), transparent 70%); pointer-events: none; }
-.reveal img { display: block; width: 100%; height: auto; border-radius: 18px; box-shadow: 0 0 0 1px var(--hairline), 0 -30px 120px color-mix(in srgb, var(--lime) 14%, transparent), 0 60px 160px #000; transform-origin: 50% 0; }
+.reveal img { display: block; width: 100%; height: auto; border-radius: 18px; box-shadow: 0 0 0 1px var(--hairline), 0 -30px 120px rgb(0 0 0 / 45%), 0 60px 160px #000; transform-origin: 50% 0; }
 .reveal figcaption { margin-top: 28px; text-align: center; font-size: 15px; color: var(--dim); }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -123,7 +123,7 @@ h1 em { font-style: normal; color: var(--lime); }
 @keyframes flatten { from { transform: rotateX(34deg) scale(.84); filter: brightness(.6); } to { transform: none; filter: none; } }
 @keyframes rise { from { transform: translateY(80px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes lift { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes wipe { to { background-position: 0 0; } }
+@keyframes wipe { from { color: color-mix(in srgb, var(--paper) 16%, var(--ink)); } to { color: var(--paper); } }
 
 /* The story: one feature, told in chapters. One idea per screen: the time, a line as large as
    the page allows, one sentence, then its moving picture. The "before" chapter has no lime in
@@ -136,7 +136,7 @@ h1 em { font-style: normal; color: var(--lime); }
 .ch-time span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 11px; color: var(--ink); background: var(--lime); }
 .ch-title { margin-inline: auto; max-width: 14ch; font-size: clamp(44px, 7.2vw, 104px); line-height: .96; font-weight: 750; letter-spacing: -0.05em; text-wrap: balance; }
 .ch-copy { max-width: 560px; margin: 28px auto 0; font-size: clamp(18px, 1.7vw, 22px); line-height: 1.5; color: var(--dim); text-wrap: balance; }
-.scene { position: relative; display: grid; gap: 16px; max-width: 880px; margin: 72px auto 0; padding: 32px; border-radius: 32px; text-align: left; font-size: 17px; background: linear-gradient(170deg, color-mix(in srgb, var(--paper) 9%, var(--ink)), color-mix(in srgb, var(--paper) 3%, var(--ink)) 60%); box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 0 color-mix(in srgb, var(--paper) 16%, transparent), 0 60px 160px color-mix(in srgb, var(--lime) 9%, transparent); }
+.scene { position: relative; display: grid; gap: 16px; max-width: 880px; margin: 72px auto 0; padding: 32px; border-radius: 32px; text-align: left; font-size: 17px; background: linear-gradient(170deg, color-mix(in srgb, var(--paper) 9%, var(--ink)), color-mix(in srgb, var(--paper) 3%, var(--ink)) 60%); box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 0 color-mix(in srgb, var(--paper) 16%, transparent), 0 60px 160px rgb(0 0 0 / 45%); }
 .scene::before { content: ""; position: absolute; inset: -18% 10% auto; height: 60%; z-index: -1; background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--lime) 14%, transparent), transparent 70%); filter: blur(40px); }
 .before .ch-time { color: var(--dim); box-shadow: inset 0 0 0 1px var(--hairline); }
 .before .ch-time span { color: var(--dim); background: var(--hairline); }
@@ -154,8 +154,8 @@ h1 em { font-style: normal; color: var(--lime); }
 
 /* The turn of the story: one line, filling with light as it crosses the screen. */
 .beat { display: grid; place-items: center; min-height: 90vh; padding: 0 20px; text-align: center; scroll-margin-top: -10vh; }
-.beat p { margin: 0; padding: .06em 0 .16em; font-size: clamp(56px, 11vw, 168px); line-height: .92; font-weight: 750; letter-spacing: -0.055em; color: transparent; background: linear-gradient(90deg, var(--paper) 0 34%, var(--lime) 50%, color-mix(in srgb, var(--paper) 16%, var(--ink)) 50%) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; }
-.scrub .beat p { background-position: 100% 0; }
+.beat p { margin: 0; padding: .06em 0 .16em; font-size: clamp(56px, 11vw, 168px); line-height: .92; font-weight: 750; letter-spacing: -0.055em; color: var(--paper); }
+.scrub .beat p { color: color-mix(in srgb, var(--paper) 16%, var(--ink)); }
 .beat em { font-style: normal; }
 
 /* 00: a terminal that waits on you. */
@@ -248,7 +248,7 @@ h1 em { font-style: normal; color: var(--lime); }
 .track::before { content: ""; position: absolute; left: 6px; right: 6px; height: 2px; background: var(--hairline); }
 .track i { position: relative; width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--paper) 55%, var(--ink)); }
 .track i.bad { animation: bad 6s infinite; }
-.head { position: absolute; top: 0; left: 0; width: 24px; height: 24px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--lime), 0 0 18px var(--lime); animation: head 6s infinite cubic-bezier(.6,0,.3,1); }
+.head { position: absolute; top: 0; left: 0; width: 24px; height: 24px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--lime); animation: head 6s infinite cubic-bezier(.6,0,.3,1); }
 .rewound { margin: 0; color: var(--lime); opacity: 0; animation: pass 6s infinite; }
 @keyframes head { 0% { left: 0; } 45% { left: calc(100% - 12px); } 55% { left: calc(100% - 12px); } 70%, 100% { left: 50%; } }
 @keyframes bad { 0%, 30% { background: color-mix(in srgb, var(--paper) 55%, var(--ink)); } 40%, 62% { background: color-mix(in srgb, var(--paper) 25%, var(--ink)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--paper) 25%, var(--ink)); } 72%, 100% { background: transparent; box-shadow: 0 0 0 1px var(--hairline); } }
@@ -290,7 +290,7 @@ h1 em { font-style: normal; color: var(--lime); }
 .pipeline small { font-size: 12px; color: var(--dim); }
 .verdict { display: inline-flex; align-items: center; gap: 8px; margin: 22px 0 0; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--lime); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lime) 40%, transparent); opacity: 0; animation: verdict 10s infinite; }
 @keyframes sweep { 0% { background-position: -40% 0, 0 0; } 40%, 100% { background-position: 140% 0, 0 0; } }
-@keyframes node { 0% { color: var(--dim); box-shadow: inset 0 0 0 1.5px var(--hairline); } 4% { color: var(--ink); background: var(--lime); box-shadow: 0 0 22px var(--lime); } 10%, 58% { color: var(--paper); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--lime); } 66%, 100% { color: var(--dim); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--hairline); } }
+@keyframes node { 0% { color: var(--dim); box-shadow: inset 0 0 0 1.5px var(--hairline); } 4% { color: var(--ink); background: var(--lime); box-shadow: inset 0 0 0 1.5px var(--lime); } 10%, 58% { color: var(--paper); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--lime); } 66%, 100% { color: var(--dim); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--hairline); } }
 @keyframes verdict { 0%, 38% { opacity: 0; transform: translateY(6px); } 42%, 80% { opacity: 1; transform: none; } 88%, 100% { opacity: 0; } }
 @media (max-width: 560px) { .node { width: 36px; height: 36px; font-size: 11px; } .pipeline ol::before { top: 17px; } .pipeline small { font-size: 10px; } }
 
@@ -343,7 +343,7 @@ h3 { margin: 0 0 8px; font-size: 19px; font-weight: 650; letter-spacing: -0.015e
 .track::before { content: ""; position: absolute; left: 6px; right: 6px; height: 2px; background: var(--hairline); }
 .track i { position: relative; width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--paper) 55%, var(--ink)); }
 .track i.bad { animation: bad 6s infinite; }
-.head { position: absolute; top: 0; left: 0; width: 24px; height: 24px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--lime), 0 0 18px var(--lime); animation: head 6s infinite cubic-bezier(.6,0,.3,1); }
+.head { position: absolute; top: 0; left: 0; width: 24px; height: 24px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--lime); animation: head 6s infinite cubic-bezier(.6,0,.3,1); }
 .rewound { margin: 0; color: var(--lime); opacity: 0; animation: pass 6s infinite; }
 @keyframes head { 0% { left: 0; } 45% { left: calc(100% - 12px); } 55% { left: calc(100% - 12px); } 70%, 100% { left: 50%; } }
 @keyframes bad { 0%, 30% { background: color-mix(in srgb, var(--paper) 55%, var(--ink)); } 40%, 62% { background: color-mix(in srgb, var(--paper) 25%, var(--ink)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--paper) 25%, var(--ink)); } 72%, 100% { background: transparent; box-shadow: 0 0 0 1px var(--hairline); } }
@@ -385,7 +385,7 @@ h3 { margin: 0 0 8px; font-size: 19px; font-weight: 650; letter-spacing: -0.015e
 .pipeline small { font-size: 12px; color: var(--dim); }
 .verdict { display: inline-flex; align-items: center; gap: 8px; margin: 22px 0 0; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--lime); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lime) 40%, transparent); opacity: 0; animation: verdict 10s infinite; }
 @keyframes sweep { 0% { background-position: -40% 0, 0 0; } 40%, 100% { background-position: 140% 0, 0 0; } }
-@keyframes node { 0% { color: var(--dim); box-shadow: inset 0 0 0 1.5px var(--hairline); } 4% { color: var(--ink); background: var(--lime); box-shadow: 0 0 22px var(--lime); } 10%, 58% { color: var(--paper); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--lime); } 66%, 100% { color: var(--dim); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--hairline); } }
+@keyframes node { 0% { color: var(--dim); box-shadow: inset 0 0 0 1.5px var(--hairline); } 4% { color: var(--ink); background: var(--lime); box-shadow: inset 0 0 0 1.5px var(--lime); } 10%, 58% { color: var(--paper); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--lime); } 66%, 100% { color: var(--dim); background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--hairline); } }
 @keyframes verdict { 0%, 38% { opacity: 0; transform: translateY(6px); } 42%, 80% { opacity: 1; transform: none; } 88%, 100% { opacity: 0; } }
 @media (max-width: 560px) { .node { width: 36px; height: 36px; font-size: 11px; } .pipeline ol::before { top: 17px; } .pipeline small { font-size: 10px; } }
 
@@ -552,7 +552,7 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 .open::before { inset: 10% calc(50% - 50vw) -20%; z-index: -1; background: radial-gradient(ellipse 40% 50% at 50% 60%, color-mix(in srgb, var(--lime) 16%, transparent), transparent 70%); }
 
 /* Real captures: the hero's time-lapse and the chapter screenshots, full width of the column. */
-.reveal video { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 -30px 120px color-mix(in srgb, var(--lime) 14%, transparent), 0 60px 160px #000; transform-origin: 50% 0; }
+.reveal video { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 -30px 120px rgb(0 0 0 / 45%), 0 60px 160px #000; transform-origin: 50% 0; }
 @supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) { .reveal video { animation: flatten linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; } } }
 .scene.shot-real { max-width: 1040px; }
 .scene.shot-real img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--hairline), 0 40px 100px -20px #000; }
@@ -577,7 +577,7 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 @media (min-width: 1280px) {
   .thread { display: block; position: absolute; top: 0; bottom: 120px; left: calc(50% - 600px); width: 2px; border-radius: 1px; background: var(--hairline); }
   .thread::before { content: ""; position: absolute; inset: 0; border-radius: 1px; background: linear-gradient(var(--lime), color-mix(in srgb, var(--lime) 55%, transparent)); }
-  .thread i { position: sticky; top: 50vh; display: block; width: 12px; height: 12px; margin-left: -5px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 5px color-mix(in srgb, var(--lime) 18%, transparent), 0 0 28px 4px var(--lime); }
+  .thread i { position: sticky; top: 50vh; display: block; width: 12px; height: 12px; margin-left: -5px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 5px color-mix(in srgb, var(--lime) 18%, transparent); }
   .chapter { position: relative; }
   .chapter::before { content: ""; position: absolute; left: calc(520px - 600px - 5px + 1px); top: 147px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--paper) 30%, var(--ink)); }
 }
@@ -587,8 +587,8 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
     .chapter::before { animation: node-on linear both; animation-timeline: view(50% 50%); animation-range: cover 0% cover 3%; }
     .scene { perspective: 1400px; }
     .scene.shot-real img, .scene > :first-child { animation: tilt linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; transform-origin: 50% 100%; }
-    .ch-title { color: transparent; background: linear-gradient(90deg, var(--paper) 0 50%, color-mix(in srgb, var(--paper) 18%, var(--ink)) 50%) 100% 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; padding-bottom: .12em; animation: title-in linear both; animation-timeline: view(); animation-range: entry 10% cover 34%; }
-    .before .ch-title { background-image: linear-gradient(90deg, color-mix(in srgb, var(--paper) 55%, var(--ink)) 0 50%, color-mix(in srgb, var(--paper) 14%, var(--ink)) 50%); }
+    .ch-title { padding-bottom: .12em; animation: title-in linear both; animation-timeline: view(); animation-range: entry 10% cover 34%; }
+    .before .ch-title { --title-to: color-mix(in srgb, var(--paper) 55%, var(--ink)); }
     .tile, .logos, .agents, .table-scroll, .faq-list, .open > * { animation: lift linear both; animation-timeline: view(); animation-range: entry 0% cover 22%; }
     .platform > h2, .compare > h2, .faq > h2 { animation: lift linear both; animation-timeline: view(); animation-range: entry 0% cover 26%; }
     .ambient i:first-child { animation: drift-a 38s ease-in-out infinite alternate; }
@@ -596,9 +596,9 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .thread::before { clip-path: none; } .ambient i { animation: none; } }
 @keyframes thread { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-@keyframes node-on { to { background: var(--lime); box-shadow: 0 0 0 2px var(--lime), 0 0 18px var(--lime); } }
+@keyframes node-on { to { background: var(--lime); box-shadow: 0 0 0 2px var(--lime); } }
 @keyframes tilt { from { transform: rotateX(14deg) scale(.94); filter: brightness(.7); } to { transform: none; filter: none; } }
-@keyframes title-in { from { background-position: 100% 0; transform: translateY(36px); } to { background-position: 0 0; transform: none; } }
+@keyframes title-in { from { color: color-mix(in srgb, var(--paper) 18%, var(--ink)); transform: translateY(36px); } to { color: var(--title-to, var(--paper)); transform: none; } }
 
 /* Rough-edge pass on the story. Each scene moves as one piece (its parts used to arrive
    separately), finishes arriving sooner, and the big line stays inside the column so the thread
