@@ -2214,7 +2214,7 @@ dependencies = [
 
 [[package]]
 name = "keel-desktop"
-version = "0.4.101"
+version = "0.4.102"
 dependencies = [
  "block2",
  "ed25519-dalek",
