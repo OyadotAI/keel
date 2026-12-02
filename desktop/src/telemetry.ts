@@ -45,14 +45,18 @@ const SHOWN_EVERY_MS = 1000;
 /// Distinct errors reported per session before the page stops looking; a loop is one report.
 const SHOWN_MAX = 100;
 
-/** Where on screen an element sits: the first class of it and up to two ancestors. */
+/**
+ * Where on screen an element sits: the first class of it and up to two ancestors. Joined with
+ * spaces, because the shell redacts any single word over 24 characters and `a>b>c` was one word:
+ * the tag arrived as `<x>`.
+ */
 function place(el: Element): string {
   const names: string[] = [];
   for (let n: Element | null = el; n && names.length < 3; n = n.parentElement) {
     const c = typeof n.className === "string" ? n.className.split(/\s+/)[0] : "";
     if (c) names.unshift(c);
   }
-  return names.join(">");
+  return names.join(" > ");
 }
 
 /** An error's words without its buttons: "Dismiss" and "Fix it" are not part of the message. */

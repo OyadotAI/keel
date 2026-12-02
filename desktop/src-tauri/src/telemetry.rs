@@ -199,7 +199,9 @@ pub fn redact(text: &str) -> String {
                 }
                 continue;
             }
-            let opens = bare.chars().next().filter(|c| "'\"`".contains(*c));
+            // Curly quotes too: the page's own copy writes names as “MoveGB”, and a straight-
+            // quote-only check sent a project's folder name to Sentry.
+            let opens = bare.chars().next().and_then(closing_quote);
             if let Some(q) = opens {
                 out.push_str("<x> ");
                 if bare.chars().count() == 1 || !bare.ends_with(q) {
@@ -213,6 +215,16 @@ pub fn redact(text: &str) -> String {
         out.push('\n');
     }
     out.trim().chars().take(MAX_TEXT).collect()
+}
+
+/// The character that closes a quoted name opened by `c`, if `c` opens one.
+fn closing_quote(c: char) -> Option<char> {
+    match c {
+        '\'' | '"' | '`' => Some(c),
+        '\u{201C}' => Some('\u{201D}'),
+        '\u{2018}' => Some('\u{2019}'),
+        _ => None,
+    }
 }
 
 /// Prefixes of credentials common enough to be pasted into an error by accident.
@@ -399,6 +411,19 @@ mod tests {
             assert!(!out.contains(leak), "{leak} in {out}");
         }
         assert!(out.starts_with("could not open <x> with <x>"), "{out}");
+    }
+
+    #[test]
+    fn redaction_takes_curly_quoted_names() {
+        let out = redact(
+            "There is already a \u{201C}MoveGB\u{201D} in the workspace. A turn is running in \u{201C}fix the login\u{201D} \u{2014} stop it; Keel can\u{2019}t write.",
+        );
+        for leak in ["MoveGB", "fix", "login"] {
+            assert!(!out.contains(leak), "{leak} in {out}");
+        }
+        assert!(out.contains("in the workspace"), "{out}");
+        assert!(out.contains("stop it"), "{out}");
+        assert!(out.contains("write"), "{out}");
     }
 
     #[test]
