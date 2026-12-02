@@ -80,3 +80,15 @@ it("control characters in a saved command are not typed as keys", async () => {
   q.runQuickCommand("L", { name: "t", command: "echo \x1b[31mhi\x03" }, () => {});
   expect(typed).toEqual(["echo [31mhi\r"]);
 });
+
+it("closing the newest of several terminal tabs hands commands to the one opened before it", async () => {
+  const q = await load();
+  const first: string[] = [], second: string[] = [];
+  q.registerShell("L", (t) => { first.push(t); });
+  const closeSecond = q.registerShell("L", (t) => { second.push(t); });
+  q.runQuickCommand("L", { name: "a", command: "ls" }, () => {});
+  closeSecond();
+  q.runQuickCommand("L", { name: "b", command: "pwd" }, () => {});
+  expect(second.join("")).toContain("ls");
+  expect(first.join("")).toContain("pwd");
+});

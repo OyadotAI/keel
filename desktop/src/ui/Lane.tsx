@@ -1,6 +1,6 @@
 // Lane surfaces preserve running terminals while exposing the selected conversation and evidence.
 import { SubagentsPane } from "./SubagentsPane";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { post } from "../api";
 import { useStore } from "../store";
@@ -15,7 +15,7 @@ import { Readiness } from "./Readiness";
 import { Icon } from "./icons";
 import { Chat } from "./Chat";
 import { Context } from "./Context";
-import { label } from "../keys";
+import { label, matches } from "../keys";
 import { walkFiles } from "./kit";
 import { Tabs } from "./kit";
 import { Floating } from "./Menu";
@@ -42,31 +42,97 @@ export function Agents() {
   </>;
 }
 
-/// A shell in the lane's checkout, under the agent: for the command you want to run yourself.
-export function Shell({ lane, close, hidden = false }: { lane: string; close: () => void; hidden?: boolean }) {
-  // One header: the shell's own title (zsh, pwsh…) sits beside "Terminal" rather than in a second row.
-  const [title, setTitle] = useState("");
+/// One shell tab: its own PTY, and the name the person gave it, if any.
+interface ShellTab { id: number; name?: string }
+let nextShell = 1;
+
+/// Tabs of shells, their names, and the right-click menu. Kept out of `Shell` so it stays a layout.
+function useShellTabs(close: () => void) {
+  const [tabs, setTabs] = useState<ShellTab[]>(() => [{ id: nextShell++ }]);
+  const [shown, setShown] = useState(tabs[0].id);
+  const [titles, setTitles] = useState<Record<number, string>>({});
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ id: number; at: DOMRect } | null>(null);
+  const add = () => { const id = nextShell++; setTabs((t) => [...t, { id }]); setShown(id); };
+  const remove = (id: number) => {
+    const rest = tabs.filter((t) => t.id !== id);
+    if (!rest.length) return close();
+    setTabs(rest);
+    if (shown === id) setShown(rest[Math.max(0, tabs.findIndex((t) => t.id === id) - 1)].id);
+  };
+  const rename = (id: number, name: string) => {
+    setTabs((t) => t.map((x) => (x.id === id ? { ...x, name: name.trim() || undefined } : x)));
+    setRenaming(null);
+  };
+  const nameOf = (t: ShellTab, i: number) => t.name ?? titles[t.id] ?? `Terminal ${i + 1}`;
+  return { tabs, shown, setShown, setTitles, renaming, setRenaming, menu, setMenu, add, remove, rename, nameOf };
+}
+
+/// Shells in the lane's checkout, under the agent: for the commands you want to run yourself.
+/// Several at once, as tabs; each tab is its own PTY, kept running while another is shown.
+/// ⌘T opens one and ⌘W closes the one shown while focus is in the terminals.
+export function Shell({ lane, close, hidden = false, max = false, toggleMax }: { lane: string; close: () => void; hidden?: boolean; max?: boolean; toggleMax?: () => void }) {
+  const t = useShellTabs(close);
+  // Capture, so the chord is taken before xterm or the window's own ⌘W (close lane) sees it.
+  const keys = (e: React.KeyboardEvent) => {
+    const chord = matches(e.nativeEvent, { key: "t" }) ? "new" : matches(e.nativeEvent, { key: "w" }) ? "close" : undefined;
+    if (!chord) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (chord === "new") t.add(); else t.remove(t.shown);
+  };
   return (
-    <div className="shell" style={hidden ? { display: "none" } : undefined}>
+    <div className="shell" style={hidden ? { display: "none" } : undefined} onKeyDownCapture={keys}>
       <div className="shell-bar">
         <Icon name="terminal" size={13} />
-        <span className="shell-name">Terminal</span>
-        {title && <span className="shell-title">{title}</span>}
+        <div className="shell-tabs" role="tablist" aria-label="Terminals">
+          {t.tabs.map((tab, i) => <ShellTabView key={tab.id} name={t.nameOf(tab, i)} tab={tab} active={tab.id === t.shown} renaming={t.renaming === tab.id}
+            show={() => t.setShown(tab.id)} startRename={() => t.setRenaming(tab.id)} rename={(name) => t.rename(tab.id, name)} cancel={() => t.setRenaming(null)}
+            remove={() => t.remove(tab.id)} openMenu={(at) => t.setMenu({ id: tab.id, at })} />)}
+        </div>
+        <button className="ghost" onClick={t.add} aria-label="New terminal" title={`New terminal (${label({ key: "t" })})`}><Icon name="plus" size={14} /></button>
         <span className="spacer" />
-        <button className="ghost" onClick={close} aria-label="Close the shell" title={`Close the shell (${label({ key: "j" })})`}>
+        {toggleMax && <button className="ghost" onClick={toggleMax} aria-label={max ? "Restore the terminal size" : "Maximize the terminal"} title={max ? "Restore" : "Maximize"}><Icon name={max ? "minimize-2" : "maximize"} size={13} /></button>}
+        <button className="ghost" onClick={close} aria-label="Hide the terminals" title={`Hide the terminals (${label({ key: "j" })})`}>
           <Icon name="x" size={14} />
         </button>
       </div>
+      {t.menu && <Floating anchor={t.menu.at} onClose={() => t.setMenu(null)}>
+        <button onClick={() => (t.setRenaming(t.menu!.id), t.setShown(t.menu!.id), t.setMenu(null))}><Icon name="pencil" size={14} /> Rename…</button>
+        <button onClick={() => (t.setMenu(null), t.add())}><Icon name="plus" size={14} /> New terminal</button>
+        <div className="sep" />
+        <button onClick={() => (t.setMenu(null), t.remove(t.menu!.id))}><Icon name="x" size={14} /> Close terminal</button>
+      </Floating>}
       <Suspense fallback={null}>
-        <Terminal lane={lane} hidden={hidden} onExit={close} onTitle={setTitle} />
+        {t.tabs.map((tab) => <Terminal key={tab.id} lane={lane} hidden={hidden || tab.id !== t.shown} onExit={() => t.remove(tab.id)} onTitle={(title) => t.setTitles((all) => ({ ...all, [tab.id]: title }))} />)}
       </Suspense>
     </div>
   );
 }
 
+/// One tab in the strip: its name (double-click or right-click to rename) and its close.
+function ShellTabView({ name, tab, active, renaming, show, startRename, rename, cancel, remove, openMenu }: {
+  name: string; tab: ShellTab; active: boolean; renaming: boolean; show: () => void; startRename: () => void;
+  rename: (name: string) => void; cancel: () => void; remove: () => void; openMenu: (at: DOMRect) => void;
+}) {
+  const cancelled = useRef(false);
+  return <div className={`shell-tab${active ? " active" : ""}`} onContextMenu={(e) => (e.preventDefault(), openMenu(new DOMRect(e.clientX, e.clientY, 0, 0)))}>
+    {renaming
+      ? <input className="shell-rename" autoFocus defaultValue={tab.name ?? ""} placeholder={name} aria-label="Terminal name"
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={(e) => (cancelled.current ? cancel() : rename(e.currentTarget.value), cancelled.current = false)}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { cancelled.current = true; e.currentTarget.blur(); } }} />
+      : <button role="tab" aria-selected={active} className="shell-tab-name" onClick={(e) => (e.detail >= 2 ? startRename() : show())} title={`${name} — double-click or right-click to rename`}>{name}</button>}
+    <button className="ghost shell-tab-close" onClick={remove} aria-label={`Close ${name}`} title="Close terminal"><Icon name="x" size={12} /></button>
+  </div>;
+}
+
 /** Hiding the dock or switching layouts/lanes keeps each opened PTY connected. */
 export function ShellDock({ lane, open, close, handle }: { lane?: string; open: boolean; close: () => void; handle?: ReactNode }) {
   const [opened, setOpened] = useState<string[]>([]);
+  const [max, setMax] = useState(false);
+  // xterm measures on the window's resize, which a class change does not send.
+  const toggleMax = () => { setMax((m) => !m); requestAnimationFrame(() => window.dispatchEvent(new Event("resize"))); };
   const existing = useStore((s) => Object.keys(s.lanes).sort().join("\n"));
   useEffect(() => {
     setOpened((prev) => {
@@ -75,9 +141,9 @@ export function ShellDock({ lane, open, close, handle }: { lane?: string; open: 
       return keep.length === prev.length && keep.every((id, i) => id === prev[i]) ? prev : keep;
     });
   }, [lane, open, existing]);
-  return <div className="shell-dock" hidden={!open} aria-label="Integrated terminal">
+  return <div className={`shell-dock${max ? " max" : ""}`} hidden={!open} aria-label="Integrated terminal">
     {handle}
-    {opened.map((id) => <Shell key={id} lane={id} hidden={!open || lane !== id} close={close} />)}
+    {opened.map((id) => <Shell key={id} lane={id} hidden={!open || lane !== id} close={close} max={max} toggleMax={toggleMax} />)}
   </div>;
 }
 

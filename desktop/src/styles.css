@@ -1879,6 +1879,65 @@ input.field,
 .shell-bar .shell-name {
   color: var(--text);
 }
+/* Terminal tabs: one pill per shell — name, then its close — flat until hovered or chosen. */
+.shell-bar .shell-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shell-bar .shell-tab {
+  display: flex;
+  align-items: center;
+  flex: none;
+  max-width: 180px;
+  height: 24px;
+  padding: 0 2px 0 0;
+  border-radius: var(--r-sm);
+  color: var(--dim);
+}
+.shell-bar .shell-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.shell-bar .shell-tab.active {
+  background: var(--raised);
+  box-shadow: var(--shadow-xs);
+  color: var(--text);
+}
+.shell-bar .shell-tab .shell-tab-name {
+  min-width: 0;
+  height: 24px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: 500 var(--t-small) var(--font);
+  color: inherit;
+}
+.shell-bar .shell-tab .shell-tab-close {
+  width: 18px;
+  height: 18px;
+  visibility: hidden;
+}
+.shell-bar .shell-tab:hover .shell-tab-close,
+.shell-bar .shell-tab.active .shell-tab-close,
+.shell-bar .shell-tab .shell-tab-close:focus-visible {
+  visibility: visible;
+}
+.shell-bar .shell-rename {
+  width: 140px;
+  height: 22px;
+  margin: 0 2px;
+  padding: 0 8px;
+  font: 500 var(--t-small) var(--font);
+}
+.shell-dock.max {
+  height: 100%;
+  border-radius: 14px;
+}
 .shell-bar .shell-title {
   font-family: var(--mono);
   overflow: hidden;

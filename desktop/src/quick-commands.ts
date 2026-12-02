@@ -48,7 +48,9 @@ export function removeQuickCommand(project: string, name: string) {
 // --- Delivery to the lane's shell ----------------------------------------------------------------
 
 type Write = (text: string) => boolean | void;
-const shells = new Map<string, Write>();
+/// Every open shell per lane, newest last: a lane can have several terminal tabs, and closing one
+/// hands quick commands to the one opened before it.
+const shells = new Map<string, Write[]>();
 const pending = new Map<string, { c: QuickCommand; timer: ReturnType<typeof setTimeout> }>();
 const failures = new Map<string, string>();
 const listeners = new Set<() => void>();
@@ -72,7 +74,7 @@ function deliver(lane: string, write: Write, c: QuickCommand) {
 
 /// The shell's socket, while it is open. A command waiting for it is typed now.
 export function registerShell(lane: string, write: Write) {
-  shells.set(lane, write);
+  shells.set(lane, [...(shells.get(lane) ?? []), write]);
   const waiting = pending.get(lane);
   if (waiting) {
     clearTimeout(waiting.timer);
@@ -81,7 +83,8 @@ export function registerShell(lane: string, write: Write) {
     changed();
   }
   return () => {
-    if (shells.get(lane) === write) shells.delete(lane);
+    const rest = (shells.get(lane) ?? []).filter((w) => w !== write);
+    if (rest.length) shells.set(lane, rest); else shells.delete(lane);
   };
 }
 
@@ -99,7 +102,7 @@ export function shellFailed(lane: string, error: string) {
 export function runQuickCommand(lane: string, c: QuickCommand, openShell: () => void) {
   // Always on screen: a shell kept alive behind a closed dock would run it where nobody can see.
   openShell();
-  const write = shells.get(lane);
+  const write = shells.get(lane)?.at(-1);
   if (write) return deliver(lane, write, c);
   const before = pending.get(lane);
   if (before) clearTimeout(before.timer);
