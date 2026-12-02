@@ -164,6 +164,9 @@ export function Browser({ lane }: { lane: string }) {
     <div className="preview browser">
       <Bar url={tab?.url} loading={tab?.loading} run={run} openInOya={oya} />
       <Status tab={tab} working={working} install={install}><BrowseIn state={browserPreference} /></Status>
+      {/* A switch or an "Open in Oya Browser" that failed says so here: this view kept the error
+          to itself, so the picker snapped back with no reason given. */}
+      {browserPreference.error && <p className="error" role="alert" style={{ margin: "0 12px 6px" }}>{browserPreference.error}</p>}
       {tab?.url ? (
         <Place lane={lane} working={working} tab={tab} />
       ) : tab?.room ? (
