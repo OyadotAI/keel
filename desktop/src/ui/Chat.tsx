@@ -209,7 +209,7 @@ function End({ lane, index }: { lane: string; index: number }) {
   const said = endWords(turn);
   return <div className="chat-row chat-end">{failures?.filter((f) => !f.history).map((f, i) => <p role="alert" className="error" key={i}>{f.message}</p>)}
     {gate?.status === "running" && <div className="chat-turn-meta" role="status"><Working /><span>{CHECKED.running}</span></div>}
-    {broken && <div className="chat-broken" role="alert"><strong>Something's broken</strong>
+    {broken && <div className="chat-broken" role="alert" data-not-ours><strong>Something's broken</strong>
       <button className="primary" disabled={busy} onClick={() => void useStore.getState().send(lane, fixPrompt(gate?.problems))}>Fix it</button>
       {!!gate?.problems?.length && <details><summary>What's broken ({gate.problems.length})</summary><ul>{gate.problems.slice(0, 20).map((p, i) => <li key={i}><code>{p.file}{p.line ? `:${p.line}` : ""}</code> {p.message}</li>)}</ul></details>}</div>}
     {closed && <div className="chat-turn-meta" title={turnFacts(usage, ms).join(" · ")}><span>{said}{duration(ms)}</span>

@@ -37,7 +37,8 @@ export function watchErrors(): void {
   window.addEventListener("unhandledrejection", (e) => once(e.reason, "unhandled-rejection"));
 }
 
-/// What counts as an error on screen: every alert, every `.error`, every error banner.
+/// What counts as an error on screen: every alert, every `.error`, every error banner — except
+/// inside `data-not-ours`, which marks the person's own project failing (its checks), not Keel.
 const SHOWN = '[role="alert"], .error, .banner-line.error, .review-error, .context-error';
 /// How often the page is looked over for new errors — rare enough to cost nothing per frame.
 const SHOWN_EVERY_MS = 1000;
@@ -54,6 +55,13 @@ function place(el: Element): string {
   return names.join(">");
 }
 
+/** An error's words without its buttons: "Dismiss" and "Fix it" are not part of the message. */
+function said(el: Element): string {
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll("button").forEach((b) => b.remove());
+  return copy.textContent ?? "";
+}
+
 /**
  * Every error a person is shown — "Couldn't update the team", a failed folder, a turn that
  * stopped — reported once per distinct text per session, wherever it is drawn. One watcher on
@@ -66,7 +74,8 @@ export function watchShownErrors(): void {
   const scan = () => {
     queued = false;
     for (const el of document.querySelectorAll(SHOWN)) {
-      const text = (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 500);
+      if (el.closest("[data-not-ours]")) continue;
+      const text = said(el).trim().replace(/\s+/g, " ").slice(0, 500);
       if (!text || sent.has(text) || sent.size >= SHOWN_MAX) continue;
       sent.add(text);
       report(text, { kind: "shown", shown_in: place(el) });

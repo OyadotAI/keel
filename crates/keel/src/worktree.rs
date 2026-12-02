@@ -226,13 +226,9 @@ fn create_at_ref(root: &Utf8Path, name: &str, base: &str, start: &str) -> Result
     // repository, so opening a plain folder that happens to sit inside one — a directory under a
     // dotfiles checkout is the everyday case — made a worktree of the *ancestor* repository
     // underneath it. `gitroots` already owns this question.
-    if !crate::gitroots::is_root(root) {
-        return Err(
-            "This folder is not a git repository, so there is nothing to branch from.".to_string(),
-        );
+    if let Some(why) = nothing_to_branch_from(root) {
+        return Err(why.to_string());
     }
-    git(root, &["rev-parse", "--verify", "HEAD"])
-        .map_err(|_| "This repository has no commits yet, so there is nothing to branch from.")?;
 
     let dir = dir(root);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -968,11 +964,30 @@ async fn off_thread<T: Send + 'static>(
         .map_err(bad)
 }
 
+/// Why `root` cannot give a lane a branch at all, if it cannot: not a repository, or no commit.
+/// Asked before anything else so the app can tell this expected state (it then shares the folder)
+/// from a branch that failed to be made.
+pub fn nothing_to_branch_from(root: &Utf8Path) -> Option<&'static str> {
+    if !crate::gitroots::is_root(root) {
+        return Some("This folder is not a git repository, so there is nothing to branch from.");
+    }
+    git(root, &["rev-parse", "--verify", "HEAD"])
+        .err()
+        .map(|_| "This repository has no commits yet, so there is nothing to branch from.")
+}
+
+/// `POST /api/worktree/create`. A folder with nothing to branch from is 412, not reported: it is
+/// a state of the project the app handles by sharing the folder, not a failure.
 pub async fn api_create(
     State(state): State<Arc<AppState>>,
     Json(body): Json<NameBody>,
 ) -> Result<Json<Worktree>, (StatusCode, String)> {
     let root = state.repo();
+    let probe = root.clone();
+    if let Ok(Some(why)) = tokio::task::spawn_blocking(move || nothing_to_branch_from(&probe)).await
+    {
+        return Err((StatusCode::PRECONDITION_FAILED, why.to_string()));
+    }
     let made = off_thread(move || create_from(&root, &body.name, body.from.as_deref())).await;
     // The failure that stopped a customer working. Reported so it is countable: the shape of the
     // git error only — it quotes branch names and paths.
@@ -1104,6 +1119,27 @@ mod tests {
             Err(error.to_string())
         });
         assert!(base.is_empty());
+    }
+
+    /// A plain folder and an empty repository are told apart from a repository that can branch,
+    /// so the app shares the folder instead of showing a branch failure (Sentry, 0.4.99).
+    #[test]
+    fn only_a_repository_with_a_commit_has_something_to_branch_from() {
+        let plain = tempfile::tempdir().unwrap();
+        let plain = Utf8PathBuf::from_path_buf(plain.path().to_path_buf()).unwrap();
+        assert!(
+            nothing_to_branch_from(&plain)
+                .unwrap()
+                .contains("not a git repository")
+        );
+        crate::git::run(&plain, &["init", "-q"]).unwrap();
+        assert!(
+            nothing_to_branch_from(&plain)
+                .unwrap()
+                .contains("no commits")
+        );
+        let (_dir, root) = scratch_git();
+        assert!(nothing_to_branch_from(&root).is_none());
     }
 
     fn scratch_git() -> (tempfile::TempDir, Utf8PathBuf) {

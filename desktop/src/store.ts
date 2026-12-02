@@ -36,6 +36,9 @@ import { deliveryChanged, refreshDelivery, type Owner } from "./delivery";
 import { closeTab, onBrowser, type Op as BrowserOp } from "./browser";
 import { inArea, prepare, type DiffResponse, type GitStatus, type Prepared } from "./git";
 
+/// The daemon's answer to a branch asked of a folder with nothing to branch from.
+const PRECONDITION_FAILED = 412;
+
 export interface Pending {
   id: string;
   lane: string;
@@ -1224,6 +1227,13 @@ export const useStore = create<State>()((set, getState, api) => {
           save(getState());
           return { ep, wt };
         } catch (e) {
+          // 412: the folder has nothing to branch from (no git, or no commit yet). The lane works in
+          // the folder itself; the status bar says "not a git repository" and Git offers to init.
+          if (e instanceof HttpError && e.status === PRECONDITION_FAILED) {
+            lane(lid, { isolated: false, title: l.title === "New branch" ? "New lane" : l.title });
+            save(getState());
+            return { ep, wt: undefined };
+          }
           lane(lid, { error: `Could not make this lane's branch: ${e instanceof Error ? e.message : e}` });
           return undefined;
         }
