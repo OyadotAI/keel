@@ -59,10 +59,11 @@ function place(el: Element): string {
   return names.join(" > ");
 }
 
-/** An error's words without its buttons: "Dismiss" and "Fix it" are not part of the message. */
+/** An error's words without its controls: "Dismiss", "Fix it" and a labelled picker's options
+ *  ("Browse in · Inside Oya Factory · Oya Browser") are not part of the message. */
 function said(el: Element): string {
   const copy = el.cloneNode(true) as Element;
-  copy.querySelectorAll("button").forEach((b) => b.remove());
+  copy.querySelectorAll("button, select, input, textarea, label").forEach((b) => b.remove());
   return copy.textContent ?? "";
 }
 

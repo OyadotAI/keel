@@ -227,6 +227,21 @@ fn closing_quote(c: char) -> Option<char> {
     }
 }
 
+/// Whether a word is shaped like a host name: dotted labels ending in letters, as in
+/// `www.example.org`. The Browser tab's "did not finish loading" named the site a person's agent
+/// was reading. It also takes `index.js` and a minified `e.map`, which is the deny-leaning side
+/// of the same trade the bundle's file names already make; a short version (`1.2`) is kept.
+fn hostname(bare: &str) -> bool {
+    let labels: Vec<&str> = bare.split('.').collect();
+    let label =
+        |l: &&str| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    labels.len() >= 2
+        && labels.iter().all(label)
+        && labels
+            .last()
+            .is_some_and(|l| l.len() >= 2 && l.chars().all(|c| c.is_ascii_alphabetic()))
+}
+
 /// Prefixes of credentials common enough to be pasted into an error by accident.
 const SECRET_PREFIXES: &[&str] = &[
     "ghp_",
@@ -248,6 +263,7 @@ fn identifying(bare: &str) -> bool {
     bare.starts_with('~')
         || bare.contains(['/', '\\', '@', '='])
         || SECRET_PREFIXES.iter().any(|p| lower.starts_with(p))
+        || hostname(bare)
         || n > 24
         || bare.chars().filter(|c| c.is_ascii_digit()).count() >= 4
         || (n >= 8
@@ -424,6 +440,13 @@ mod tests {
         assert!(out.contains("in the workspace"), "{out}");
         assert!(out.contains("stop it"), "{out}");
         assert!(out.contains("write"), "{out}");
+    }
+
+    #[test]
+    fn redaction_takes_host_names_and_keeps_short_versions() {
+        let out =
+            redact("www.agnesmartin.org did not finish loading within 30 s. example.io on 1.2");
+        assert_eq!(out, "<x> did not finish loading within 30 s. <x> on 1.2");
     }
 
     #[test]
