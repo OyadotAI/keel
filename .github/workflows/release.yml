@@ -447,9 +447,12 @@ jobs:
       - name: Point the feed's README at this release
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          LINUX: ${{ needs.linux.result }}
         run: |
           v="${GITHUB_REF_NAME#v}"
           latest="https://github.com/$FEED/releases/latest/download"
+          linux=""
+          [ "$LINUX" = success ] && linux="- **Linux** (x86_64): [OyaFactory.rpm]($latest/OyaFactory.rpm) for Fedora · [OyaFactory.deb]($latest/OyaFactory.deb) for Ubuntu and Debian · [OyaFactory.AppImage]($latest/OyaFactory.AppImage) · [how to install](https://oyafactory.com/linux/)"
           cat > out/feed-readme.md <<README
           # Oya Factory
 
@@ -458,9 +461,12 @@ jobs:
 
           - **macOS** (Apple silicon and Intel, macOS 13+): [Download OyaFactory.dmg]($latest/OyaFactory.dmg)
           - **Windows** (64-bit): [Download OyaFactory-setup.exe]($latest/OyaFactory-setup.exe)
+          $linux
 
           Oya Factory needs [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in.
-          Installed copies update themselves from this repository's releases.
+          Installed copies update themselves from this repository's releases; on Linux the AppImage does.
+
+          Website: [oyafactory.com](https://oyafactory.com/)
           README
           sha="$(gh api "repos/$FEED/contents/README.md" --jq .sha 2>/dev/null || true)"
           gh api -X PUT "repos/$FEED/contents/README.md" \

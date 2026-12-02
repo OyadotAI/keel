@@ -8,15 +8,16 @@
 <p align="center">
   Open a repository and you have a PM, a designer, a principal engineer, a reviewer, security, reliability and QA.<br>
   Every request runs through them, on your own Claude Code or Codex, and you review one result.<br>
-  Desktop app for macOS and Windows. Parallel lanes on their own branches. Your checks after every turn.
+  Desktop app for macOS, Windows and Linux. Parallel lanes on their own branches. Your checks after every turn.
 </p>
 
 <p align="center">
-  <a href="https://github.com/OyadotAI/keel-releases/releases/latest"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows-black?style=flat" alt="macOS and Windows"></a>
+  <a href="https://github.com/OyadotAI/keel-releases/releases/latest"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-black?style=flat" alt="macOS, Windows and Linux"></a>
   <a href="https://github.com/OyadotAI/keel/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat" alt="MIT license"></a>
   <a href="https://oyabrowser.com"><img src="https://img.shields.io/badge/sponsored%20by-OyaBrowser.com-7928CA?style=flat" alt="Sponsored by OyaBrowser.com"></a>
   <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg"><img src="https://img.shields.io/badge/download-macOS-007AFF?style=flat" alt="Download Oya Factory for macOS"></a>
   <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe"><img src="https://img.shields.io/badge/download-Windows-007AFF?style=flat" alt="Download Oya Factory for Windows"></a>
+  <a href="https://oyafactory.com/linux/"><img src="https://img.shields.io/badge/download-Linux-007AFF?style=flat" alt="Download Oya Factory for Linux"></a>
 </p>
 
 <p align="center"><b>Free. Open source. Always.</b><br>
@@ -27,6 +28,7 @@ Used daily by engineers at Oya.ai and Jumpermedia.co.</p>
 <p align="center">
   <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg"><b>Download for macOS</b></a>
   · <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe"><b>Download for Windows</b></a>
+  · <a href="https://oyafactory.com/linux/"><b>Download for Linux</b></a>
   · <a href="#see-it-in-action">Watch the demo</a>
   · <a href="#why-engineers-switch-from-cli--vs-code">Why switch</a>
   · <a href="#get-started">Get started</a>
@@ -145,7 +147,7 @@ Building frontends with agents often results in edited-the-wrong-file or duplica
 - **Change verification:** Each pinned element's markup, computed style, and size are fingerprinted before and after the turn. If nothing changed, Oya Factory says the edit probably went to the wrong file.
 
 ### 7. Built for keyboard speed
-Never take your hands off the keyboard. Press `⌘K` to search actions, files, and conversations, and `⌘/` to see every shortcut. On Windows, `⌘` is `Ctrl`.
+Never take your hands off the keyboard. Press `⌘K` to search actions, files, and conversations, and `⌘/` to see every shortcut. On Windows and Linux, `⌘` is `Ctrl+Shift`.
 
 <p align="center"><img src="docs/media/commands.png" width="1100" alt="The command palette: go to a lane, start a lane on its own branch, merge, discard or rename, each with its shortcut."></p>
 
@@ -181,13 +183,13 @@ Never take your hands off the keyboard. Press `⌘K` to search actions, files, a
 
 ## Get started in 60 seconds
 
-1. **Download Oya Factory** for [macOS](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg) or [Windows](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe), or build from source below. It updates itself after that.
+1. **Download Oya Factory** for [macOS](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg) [Windows](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe) or [Linux](https://oyafactory.com/linux/) (.rpm, .deb or AppImage, x86_64), or build from source below. It updates itself after that; on Linux the AppImage does, and a .rpm or .deb tells you when a new package is out.
 2. **Connect Claude.** Already signed in? Oya Factory detects your setup instantly. Otherwise, **Install Claude Code** and **Log in** from Settings (`⌘,`), via Anthropic's official installer and browser flow.
 3. **Open any repository.** Readiness offers **Add the team**, then start a lane, inspect past sessions, or follow an active terminal agent.
 
 <p align="center"><img src="docs/media/readiness.png" width="900" alt="Readiness on a new project: the agent team is incomplete, with an Add the team button, followed by findings the agent can fix."></p>
 
-Requires **macOS 13+** or **Windows**, and an [account with Claude Code access](https://code.claude.com/docs/en/setup#authenticate).  
+Requires **macOS 13+**, **Windows** or **Linux** (x86_64, tested on Fedora 44 and Ubuntu 22.04), and an [account with Claude Code access](https://code.claude.com/docs/en/setup#authenticate).  
 No Node.js or Homebrew required to install Claude Code. Oya Factory uses Anthropic's official native installer and CLI browser-login flow. No separate Oya Factory account or proxy.
 
 
@@ -245,7 +247,7 @@ cargo run -- serve .
 - [ ] **Interactive Designer View** — Live preview window showing agent UI updates in real time, with visual drag-and-drop manipulation and direct UI editing that translates changes back into structured agent instructions.
 - [x] **Codex Support** — Lanes can run OpenAI Codex alongside Claude Code.
 - [x] **Windows Support** — Signed Windows installer with automatic updates.
-- [ ] **Linux Support** — Linux desktop and environment support for engineers running Linux workstations.
+- [x] **Linux Support** — An .rpm, a .deb and an AppImage for x86_64.
 - [ ] **OpenCode Support** — Full compatibility and runtime integration with OpenCode.
 
 ---
