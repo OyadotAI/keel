@@ -2300,8 +2300,6 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn publication_prefix_rules_cannot_bypass_background_authorization() {
-        // The queue is shared: the tests that clear it hold this too.
-        let _guard = lock().await;
         check_background_authorization(true, "deny").await;
     }
 
@@ -2502,6 +2500,9 @@ pub(crate) mod tests {
     }
 
     async fn check_background_authorization(prefix: bool, response: &str) {
+        // The queue is shared: the tests that clear it hold this too. Taken here rather than by
+        // each caller — two of the three callers did not, and one failed under a parallel run.
+        let _guard = lock().await;
         let dir = tempfile::tempdir().unwrap();
         let root = camino::Utf8PathBuf::from_path_buf(dir.path().to_owned()).unwrap();
         let state = Arc::new(AppState::new(root.clone()));
