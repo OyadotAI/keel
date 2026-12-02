@@ -104,6 +104,23 @@ class ReleaseBrandingTests(unittest.TestCase):
             self.assertNotIn("$INSTDIR/", source)
             self.assertIn("$INSTDIR\\missing\\failed_rename.factory", source)
 
+    def test_linux_packages_are_built_published_and_only_the_appimage_updates(self):
+        """Publishing waits for Linux, and the feed's one Linux entry is the AppImage."""
+        workflow = WORKFLOW.read_text()
+        self.assertIn("needs: [macos, windows, linux-cli, linux]", workflow)
+        self.assertIn("--bundles appimage,deb,rpm", workflow)
+        for artifact in ("OyaFactory.AppImage", "OyaFactory.AppImage.sig", "OyaFactory.deb", "OyaFactory.rpm"):
+            self.assertIn(f"out/{artifact}", workflow)
+        self.assertIn('.platforms["linux-x86_64"] = { signature: $linux, url: ($base + "/OyaFactory.AppImage") }', workflow)
+        # A failed Linux job leaves Linux out; it never holds the macOS and Windows release.
+        self.assertIn("needs.macos.result == 'success' && needs.windows.result == 'success' && needs.linux-cli.result == 'success'", workflow)
+        self.assertIn('[ -f OyaFactory.AppImage.sig ] && linux=', workflow)
+        # Each packaged binary's own type marker is checked before anything is uploaded.
+        self.assertLess(workflow.index("Each package knows what it is"), workflow.index("cp \"$bundle\"/appimage/*.AppImage out/"))
+        # A package install resolves the same entry for its version and never downloads it.
+        for target in ("linux-x86_64-deb", "linux-x86_64-rpm"):
+            self.assertNotIn(target, workflow)
+
     def test_every_referenced_native_icon_ships_in_the_desktop_bundle(self):
         """A regenerated mark must reach each configured native icon format."""
         config = json.loads(CONFIG.read_text())

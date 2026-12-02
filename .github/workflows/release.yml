@@ -268,8 +268,86 @@ jobs:
           tar -czf out/keel-linux-x64.tar.gz -C target/release keel
           gh release upload "$GITHUB_REF_NAME" out/keel-linux-x64.tar.gz -R "$FEED" --clobber
 
+  # The desktop app for Linux: an AppImage (which updates itself), a .deb and an .rpm from one
+  # build. 22.04 for the same reason as the CLI: its glibc is the floor every current
+  # distribution clears, Fedora included. Not signed: there is no distribution key, and the
+  # updater's own signature is what the AppImage checks before installing an update.
+  linux:
+    needs: draft
+    if: needs.draft.outputs.current == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      # Reporting keys, compiled into the shell (telemetry.rs). Unset means that SDK stays off.
+      KEEL_SENTRY_DSN: ${{ secrets.KEEL_SENTRY_DSN }}
+      KEEL_POSTHOG_KEY: ${{ secrets.KEEL_POSTHOG_KEY }}
+      KEEL_POSTHOG_HOST: ${{ vars.KEEL_POSTHOG_HOST }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: release-linux-app
+          save-if: false
+          workspaces: |
+            .
+            desktop/src-tauri
+      # The headers ci.yml installs, plus what the bundlers need: `rpm` to write the .rpm, and
+      # `file`/`libfuse2` for the AppImage tooling, which is itself an AppImage.
+      - name: Install GTK and WebKit development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev libgtk-3-dev \
+            libxdo-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config \
+            patchelf rpm file libfuse2
+      - name: Build the daemon
+        run: packaging/sidecar.sh release x86_64-unknown-linux-gnu
+      - name: Build the packages
+        working-directory: desktop
+        run: |
+          npm install -g pnpm@10
+          pnpm install --frozen-lockfile
+          pnpm runtime:stage x86_64-unknown-linux-gnu
+          pnpm tauri build --target x86_64-unknown-linux-gnu --bundles appimage,deb,rpm
+      # "Can this copy update itself" (main.rs `self_update`) reads a marker the bundler patches
+      # into each package's binary. One build makes all three, so a marker left over from the
+      # package before would have the AppImage believe it is a .deb and never update, or a .deb
+      # download an AppImage it cannot install. Checked on the packaged binaries themselves.
+      - name: Each package knows what it is
+        run: |
+          bundle=desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle
+          sudo apt-get install -y --no-install-recommends rpm2cpio cpio binutils
+          x="$(mktemp -d)"; mkdir "$x/deb" "$x/rpm" "$x/app"
+          dpkg-deb -x "$bundle"/deb/*.deb "$x/deb"
+          (cd "$x/rpm" && rpm2cpio "$OLDPWD/$bundle"/rpm/*.rpm | cpio -idm --quiet)
+          (cd "$x/app" && cp "$OLDPWD/$bundle"/appimage/*.AppImage a.AppImage && ./a.AppImage --appimage-extract >/dev/null)
+          marker() { strings -a "$1" | grep -o '__TAURI_BUNDLE_TYPE_VAR_[A-Z]*' | sort -u | tr '\n' ' '; }
+          [ "$(marker "$x/deb/usr/bin/keel-desktop")" = "__TAURI_BUNDLE_TYPE_VAR_DEB " ]
+          [ "$(marker "$x/rpm/usr/bin/keel-desktop")" = "__TAURI_BUNDLE_TYPE_VAR_RPM " ]
+          [ "$(marker "$x/app/squashfs-root/usr/bin/keel-desktop")" = "__TAURI_BUNDLE_TYPE_VAR_APP " ]
+      - name: Upload to the draft
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          bundle=desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle
+          mkdir -p out
+          cp "$bundle"/appimage/*.AppImage out/OyaFactory.AppImage
+          cp "$bundle"/appimage/*.AppImage.sig out/OyaFactory.AppImage.sig
+          cp "$bundle"/deb/*.deb out/OyaFactory.deb
+          cp "$bundle"/rpm/*.rpm out/OyaFactory.rpm
+          gh release upload "$GITHUB_REF_NAME" out/* -R "$FEED" --clobber
+
   publish:
-    needs: [macos, windows, linux-cli]
+    needs: [macos, windows, linux-cli, linux]
+    # The Linux packages are new and their job has run far less than the others, so it does not
+    # hold the release: when it fails, macOS and Windows publish without a Linux entry and the
+    # notes leave Linux out. Everything else must have succeeded, as before.
+    if: ${{ !cancelled() && needs.macos.result == 'success' && needs.windows.result == 'success' && needs.linux-cli.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -298,8 +376,9 @@ jobs:
           base="https://github.com/$FEED/releases/download/$GITHUB_REF_NAME"
           mac="$(cat OyaFactory.app.tar.gz.sig)"
           win="$(cat OyaFactory-setup.exe.sig)"
+          linux=""; [ -f OyaFactory.AppImage.sig ] && linux="$(cat OyaFactory.AppImage.sig)"
           jq -n --arg v "${GITHUB_REF_NAME#v}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg mac "$mac" --arg win "$win" --arg base "$base" '{
+            --arg mac "$mac" --arg win "$win" --arg linux "$linux" --arg base "$base" '{
               version: $v,
               notes: "See the release on GitHub.",
               pub_date: $date,
@@ -308,22 +387,32 @@ jobs:
                 "darwin-x86_64": { signature: $mac, url: ($base + "/OyaFactory.app.tar.gz") },
                 "windows-x86_64": { signature: $win, url: ($base + "/OyaFactory-setup.exe") }
               }
-            }' > latest.json
+            } | if $linux != "" then .platforms["linux-x86_64"] = { signature: $linux, url: ($base + "/OyaFactory.AppImage") } else . end' > latest.json
           rm -f *.sig
       # The notes are the download page people are sent to: this version, both installers,
       # linked directly, written here so no release goes out saying only "signed and notarised".
       - name: Write the download notes
+        env:
+          LINUX: ${{ needs.linux.result }}
         run: |
           v="${GITHUB_REF_NAME#v}"
           base="https://github.com/$FEED/releases/download/$GITHUB_REF_NAME"
+          linux=""; unsigned=""
+          if [ "$LINUX" = success ]; then
+            linux="- **Linux** (x86_64): [OyaFactory.rpm]($base/OyaFactory.rpm) for Fedora · [OyaFactory.deb]($base/OyaFactory.deb) for Ubuntu and Debian · [OyaFactory.AppImage]($base/OyaFactory.AppImage)"
+            unsigned="The Linux packages are not signed. The .rpm and .deb do not update themselves: install the new package to update. The AppImage updates itself and needs FUSE 2 and the desktop's graphics libraries (Fedora: \`sudo dnf install fuse-libs mesa-libEGL\`; Ubuntu 22.04: \`sudo apt install libfuse2 libegl1\`)."
+          fi
           cat > out/notes.md <<NOTES
           ## Download Oya Factory $v
 
           - **macOS** (Apple silicon and Intel): [OyaFactory.dmg]($base/OyaFactory.dmg)
           - **Windows**: [OyaFactory-setup.exe]($base/OyaFactory-setup.exe)
+          $linux
 
           Oya Factory needs [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in.
-          Installed copies download updates automatically — choose **Update now** in the header to install.
+          Installed copies on macOS, Windows and the AppImage download updates automatically — choose **Update now** in the header to install.
+
+          $unsigned
 
           Windows is not code-signed yet: on first run SmartScreen asks, and **More info → Run anyway** opens it.
           NOTES
