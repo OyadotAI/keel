@@ -23,6 +23,18 @@ export function signedOut(message: string): boolean {
   return SIGNED_OUT.test(message);
 }
 
+/// A turn's failures as they are drawn: a signed-out agent says so more than once in one turn
+/// (the CLI's "Not logged in", then the result that carries it again), and each became its own
+/// sign-in button. One sign-in however many times it was said, and no message twice.
+export function distinct(messages: string[]): string[] {
+  let offered = false;
+  return messages.filter((message, i) => {
+    if (!signedOut(message)) return messages.indexOf(message) === i;
+    if (offered) return false;
+    return (offered = true);
+  });
+}
+
 /// The command that signs `agent` in.
 export function signInCommand(agent: Agent): string {
   return SIGN_IN[agent];

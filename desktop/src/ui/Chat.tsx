@@ -17,7 +17,7 @@ const ENDINGS: Record<string, string> = { done: "Done", stopped: "Stopped", inte
 import { InlineDiff } from "./InlineDiff";
 import { describe, toolView, DIFF_ROWS, STATE_WORDS, type ToolView } from "../tool-view";
 import { fixPrompt, Rewind } from "./Turn";
-import { signedOut, signIn, signInCommand } from "../sign-in";
+import { distinct, signedOut, signIn, signInCommand } from "../sign-in";
 
 /** Lines of an edit shown before it is opened. */
 const GLANCE_ROWS = 12;
@@ -219,13 +219,16 @@ function End({ lane, index }: { lane: string; index: number }) {
   const { closed, failures, files, usage, gate } = turn;
   const ms = turn.ms ?? usage?.ms;
   const broken = gate?.status === "failed";
-  const said = endWords(turn);
-  return <div className="chat-row chat-end">{failures?.filter((f) => !f.history).map((f, i) => <Failure key={i} lane={lane} message={f.message} />)}
+  const shown = distinct((failures ?? []).filter((f) => !f.history).map((f) => f.message));
+  // A turn that only failed because the agent is signed out has said everything in its sign-in
+  // card; "Didn't finish in 12s" under it reads as a second, unexplained failure.
+  const said = closed === "failed" && shown.length > 0 && shown.every(signedOut) ? "" : endWords(turn);
+  return <div className="chat-row chat-end">{shown.map((message) => <Failure key={message} lane={lane} message={message} />)}
     {gate?.status === "running" && <div className="chat-turn-meta" role="status"><Working /><span>{CHECKED.running}</span></div>}
     {broken && <div className="chat-broken" role="alert" data-not-ours><strong>Something's broken</strong>
       <button className="primary" disabled={busy} onClick={() => void useStore.getState().send(lane, fixPrompt(gate?.problems))}>Fix it</button>
       {!!gate?.problems?.length && <details><summary>What's broken ({gate.problems.length})</summary><ul>{gate.problems.slice(0, 20).map((p, i) => <li key={i}><code>{p.file}{p.line ? `:${p.line}` : ""}</code> {p.message}</li>)}</ul></details>}</div>}
-    {closed && <div className="chat-turn-meta" title={turnFacts(usage, ms).join(" · ")}><span>{said}{duration(ms)}</span>
+    {closed && <div className="chat-turn-meta" title={turnFacts(usage, ms).join(" · ")}>{said && <span>{said}{duration(ms)}</span>}
       {!!files?.length && <button className="link" onClick={() => useStore.setState({ panelTab: "git" })}>Changed {files.length} {files.length === 1 ? "file" : "files"} · See changes</button>}
       {turn.snapshot && !!files?.length && <Rewind lane={lane} turn={turn} number={index + 1} plain />}</div>}</div>;
 }

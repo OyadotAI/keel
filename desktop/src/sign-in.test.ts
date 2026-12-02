@@ -1,6 +1,11 @@
 // The chat offers a sign-in for exactly the agents' signed-out wording, and every agent has a command.
 import { expect, it } from "vitest";
-import { signedOut, signInCommand } from "./sign-in";
+import { distinct, signedOut, signInCommand } from "./sign-in";
+
+it("a turn that says it is signed out twice offers one sign-in, and no failure is drawn twice", () => {
+  expect(distinct(["Not logged in · Please run /login", "Invalid API key · Please run /login"])).toEqual(["Not logged in · Please run /login"]);
+  expect(distinct(["Credit balance is too low", "Not logged in", "Credit balance is too low", "exit 1"])).toEqual(["Credit balance is too low", "Not logged in", "exit 1"]);
+});
 
 it("reads Claude's and Codex's signed-out messages as signed out, and nothing else", () => {
   expect(signedOut("Not logged in · Please run /login")).toBe(true);
