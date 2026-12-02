@@ -38,7 +38,8 @@ export function watchErrors(): void {
 }
 
 /// What counts as an error on screen: every alert, every `.error`, every error banner — except
-/// inside `data-not-ours`, which marks the person's own project failing (its checks), not Keel.
+/// inside `data-not-ours`, which marks what is not Keel failing: the person's own project (its
+/// checks), an agent signed out, or a hint about what they are typing into a form.
 const SHOWN = '[role="alert"], .error, .banner-line.error, .review-error, .context-error';
 /// How often the page is looked over for new errors — rare enough to cost nothing per frame.
 const SHOWN_EVERY_MS = 1000;

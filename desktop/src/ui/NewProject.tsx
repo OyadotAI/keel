@@ -85,7 +85,7 @@ export function NewProject() {
                 <input value={name} disabled={!!busy} onChange={(e) => { setName(e.target.value.toLowerCase()); resetOperation(); }} placeholder="Automatic name" aria-describedby="project-name-help" aria-invalid={!!name.trim() && !valid} />
               </label>
               <p id="project-name-help" className="small muted">Leave blank and Oya Factory will create a uniquely named project folder.</p>
-              {name.trim() && !valid && <div className="small error">Use lowercase letters, digits and hyphens, up to 41 characters.</div>}
+              {name.trim() && !valid && <div className="small error" data-not-ours>Use lowercase letters, digits and hyphens, up to 41 characters.</div>}
               <p className="small muted project-location">{name.trim() && valid ? projectDestination(parent ?? "", name) : "A unique project folder will be created in this location."}</p>
               <div className="templates">
                 {TEMPLATES.map((t) => (
