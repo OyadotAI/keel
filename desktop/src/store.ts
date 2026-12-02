@@ -14,6 +14,7 @@ import { decline, declined, rekey, rekeyDrafts, structural, type Moved, type Mov
 import { useEditorFiles } from "./editor-files";
 import { applyFact, applyFrames, interrupt, appendTranscript, restoreTranscript, type Conversation, type Fact, type Frame } from "./reduce";
 import { open as openStream, type Stream } from "./streams";
+import { signIn } from "./sign-in";
 import { endBanner, needsYou, notify } from "./notify";
 import type { Observation } from "./session-usage";
 import { sessionEnded } from "./activity";
@@ -685,6 +686,8 @@ export const useStore = create<State>()((set, getState, api) => {
   /// Whether a send waits rather than starting a turn now: words typed into a running turn join it,
   /// a busy lane queues them, and a project another session is writing holds them back.
   async function heldBack(lid: string, l: Lane, m: { prompt: string; attachments: Attachment[]; references: FileReference[]; system?: string; ownsDraft: boolean }): Promise<boolean> {
+    // `/login` is not a command a chat turn can run; the agent's own sign-in runs in the terminal.
+    if (m.prompt.trim() === "/login" && signIn(lid, l.agent ?? "claude")) return (lane(lid, { draft: "" }), true);
     if (await steered(lid, l, m.prompt, m)) return true;
     // While a message waits for the project, a new one goes behind it — even in the moment after
     // the project frees and before the waiting one is sent — so they arrive in the order typed.

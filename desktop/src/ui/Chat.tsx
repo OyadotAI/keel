@@ -17,6 +17,7 @@ const ENDINGS: Record<string, string> = { done: "Done", stopped: "Stopped", inte
 import { InlineDiff } from "./InlineDiff";
 import { describe, toolView, DIFF_ROWS, STATE_WORDS, type ToolView } from "../tool-view";
 import { fixPrompt, Rewind } from "./Turn";
+import { signedOut, signIn, signInCommand } from "../sign-in";
 
 /** Lines of an edit shown before it is opened. */
 const GLANCE_ROWS = 12;
@@ -197,6 +198,18 @@ function endWords({ closed, gate, commit, shared }: Turn): string {
   return [closed ? ENDINGS[closed] ?? closed : "", checked ?? "", saved].filter(Boolean).join(" · ");
 }
 
+/** A turn's failure. A signed-out agent gets the one button that fixes it: its own sign-in, run
+ *  in the lane's terminal, since `/login` is not a command a chat turn can run. */
+function Failure({ lane, message }: { lane: string; message: string }) {
+  const agent = useStore((s) => s.lanes[lane]?.agent ?? "claude");
+  if (!signedOut(message)) return <p role="alert" className="error">{message}</p>;
+  return <div className="chat-signin" data-not-ours>
+    <p role="alert" className="error">{AGENT_NAME[agent]} is signed out on this computer.</p>
+    <button className="primary" onClick={() => signIn(lane, agent)}>Sign in to {AGENT_NAME[agent]}</button>
+    <span className="muted small">Runs <code>{signInCommand(agent)}</code> in the terminal below — finish signing in there, then send again.</span>
+  </div>;
+}
+
 /** How a turn ended, said the way Lovable would: done, saved, and what to do if something broke.
  *  A failed check offers one button that hands the problems back to the agent. */
 function End({ lane, index }: { lane: string; index: number }) {
@@ -207,7 +220,7 @@ function End({ lane, index }: { lane: string; index: number }) {
   const ms = turn.ms ?? usage?.ms;
   const broken = gate?.status === "failed";
   const said = endWords(turn);
-  return <div className="chat-row chat-end">{failures?.filter((f) => !f.history).map((f, i) => <p role="alert" className="error" key={i}>{f.message}</p>)}
+  return <div className="chat-row chat-end">{failures?.filter((f) => !f.history).map((f, i) => <Failure key={i} lane={lane} message={f.message} />)}
     {gate?.status === "running" && <div className="chat-turn-meta" role="status"><Working /><span>{CHECKED.running}</span></div>}
     {broken && <div className="chat-broken" role="alert" data-not-ours><strong>Something's broken</strong>
       <button className="primary" disabled={busy} onClick={() => void useStore.getState().send(lane, fixPrompt(gate?.problems))}>Fix it</button>

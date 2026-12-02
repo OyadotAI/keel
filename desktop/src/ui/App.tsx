@@ -35,6 +35,7 @@ import { MAC } from "../keys";
 import { AttentionButton, AttentionDialog } from "./Attention";
 import { RecommendedButton, SearchButton, TasksButton, TasksDialog } from "./Tasks";
 import { useAttentionNavigation } from "../use-attention-navigation";
+import { OPEN_SHELL } from "../sign-in";
 import { revealAttention, ATTENTION_DRAWER_QUERY } from "../attention-navigation";
 
 const remembered = (key: string, fallback: string) => {
@@ -142,7 +143,7 @@ export function App() {
   const setAsking = (a: Asking) => useStore.setState({ asking: a });
 
   useEffect(restoreZoom, []);
-  useEffect(() => { if (ide) setShell(true); }, [ide]);
+  useEffect(() => { if (ide) setShell(true); }, [ide]); useOpenShell(setShell);
   // Where each lane's Browser tab page is, as its webview reports it.
   useEffect(listenPages, []);
   // The dock says how many lanes are waiting on the person, and clears as they are answered.
@@ -283,6 +284,15 @@ function handleIdeShortcut(e: KeyboardEvent, { setPalette, setShell, toggleSideb
     return true;
   }
   return false;
+}
+
+/// A sign-in run from a chat lane types into the lane's terminal, so it has to be on screen.
+function useOpenShell(setShell: Dispatch<SetStateAction<boolean>>) {
+  useEffect(() => {
+    const show = () => setShell(true);
+    window.addEventListener(OPEN_SHELL, show);
+    return () => window.removeEventListener(OPEN_SHELL, show);
+  }, [setShell]);
 }
 
 function getOverlay() {
