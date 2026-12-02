@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a Linux software centre (GNOME Software, KDE Discover) shows for Oya Factory, and what
+     a catalogue reads to list it. Installed to /usr/share/metainfo by the .deb, .rpm and AppImage. -->
+<component type="desktop-application">
+  <id>ai.oya.factory</id>
+  <name>Oya Factory</name>
+  <summary>Run Claude Code, Codex and OpenCode side by side</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="ai.oya">
+    <name>Oya</name>
+  </developer>
+  <description>
+    <p>Oya Factory is a desktop workspace for AI coding agents. It drives the agent command-line tools you already have installed and signed in, such as Claude Code, Codex, Antigravity and OpenCode, in your own git repositories.</p>
+    <p>Features:</p>
+    <ul>
+      <li>Each task runs in its own lane, on its own git branch and worktree</li>
+      <li>Every file an agent changes and every command it runs is shown as it happens</li>
+      <li>Your project's own checks run after every turn</li>
+      <li>Any turn can be rewound</li>
+      <li>A command that needs your approval asks in the conversation</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">Oya Factory.desktop</launchable>
+  <url type="homepage">https://oyafactory.com/</url>
+  <url type="bugtracker">https://github.com/OyadotAI/keel/issues</url>
+  <url type="help">https://oyafactory.com/linux/</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A lane with its conversation, the files it changed and the checks' verdict</caption>
+      <image>https://oyafactory.com/assets/oya-factory-workspace.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+  </categories>
+  <keywords>
+    <keyword>AI</keyword>
+    <keyword>agent</keyword>
+    <keyword>Claude Code</keyword>
+    <keyword>Codex</keyword>
+    <keyword>git</keyword>
+  </keywords>
+  <provides>
+    <binary>keel-desktop</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

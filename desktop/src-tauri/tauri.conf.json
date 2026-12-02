@@ -57,6 +57,23 @@
     },
     "resources": {
       "runtime/": "runtime/"
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/metainfo/ai.oya.factory.metainfo.xml": "linux/ai.oya.factory.metainfo.xml"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/metainfo/ai.oya.factory.metainfo.xml": "linux/ai.oya.factory.metainfo.xml"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/ai.oya.factory.metainfo.xml": "linux/ai.oya.factory.metainfo.xml"
+        }
+      }
     }
   },
   "plugins": {

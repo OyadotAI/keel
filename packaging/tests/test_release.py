@@ -121,6 +121,20 @@ class ReleaseBrandingTests(unittest.TestCase):
         for target in ("linux-x86_64-deb", "linux-x86_64-rpm"):
             self.assertNotIn(target, workflow)
 
+    def test_every_linux_package_carries_the_software_centre_metadata(self):
+        """GNOME Software and KDE Discover list an app from its AppStream file; all three ship one."""
+        from xml.etree import ElementTree
+
+        config = json.loads(CONFIG.read_text())
+        target = f"/usr/share/metainfo/{APP_IDENTIFIER}.metainfo.xml"
+        for package in ("deb", "rpm", "appimage"):
+            source = config["bundle"]["linux"][package]["files"][target]
+            metainfo = ElementTree.parse(CONFIG.parent / source).getroot()
+            self.assertEqual(APP_IDENTIFIER, metainfo.findtext("id"))
+            self.assertEqual(APP_NAME, metainfo.findtext("name"))
+            # The launchable must name the desktop entry Tauri writes, which is the product name.
+            self.assertEqual(f"{APP_NAME}.desktop", metainfo.findtext("launchable"))
+
     def test_every_referenced_native_icon_ships_in_the_desktop_bundle(self):
         """A regenerated mark must reach each configured native icon format."""
         config = json.loads(CONFIG.read_text())
