@@ -43,6 +43,13 @@ for slug, name in [("orca", "Orca"), ("conductor", "Conductor")]:
     out += [f"## Oya Factory vs {name}", "", text(re.search(r"<h1>(.*?)</h1>", page, re.S).group(1)), "",
             text(re.search(r'<p class="lede">(.*?)</p>', page, re.S).group(1)), ""] + reasons(page) + table(page, name)
     out += ["", text(re.search(r'<p class="note">(.*?)</p>', page, re.S).group(1)), "", f"Page: https://oyafactory.com/compare/{slug}/", ""]
+linux = (PUBLIC / "linux" / "index.html").read_text()
+out += ["## Oya Factory for Linux", "", text(re.search(r'<p class="lede">(.*?)</p>', linux, re.S).group(1)), ""] + reasons(linux)
+out += [text(re.search(r'<p class="note">(.*?)</p>', linux, re.S).group(1)), ""]
+out += [f"- {text(i)}" for i in re.findall(r"<li>(.*?)</li>", re.search(r'<h2 id="differs-title">.*?<ul>(.*?)</ul>', linux, re.S).group(1), re.S)] + [""]
+for q, a in re.findall(r"<details><summary>(.*?)</summary><p>(.*?)</p></details>", linux):
+    out += [f"### {text(q)}", "", text(a), ""]
+out += ["Page: https://oyafactory.com/linux/", ""]
 (PUBLIC / "llms-full.txt").write_text("\n".join(out) + "\n")
 # Some agents look under /.well-known first.
 (PUBLIC / ".well-known").mkdir(exist_ok=True)

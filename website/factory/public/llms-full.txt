@@ -108,7 +108,7 @@ Yes. It is MIT licensed, with no account, no license key and no limit on agent s
 
 ### Which platforms does it run on?
 
-macOS, Windows and Linux. On Linux it is an .rpm for Fedora, a .deb for Ubuntu and Debian, and an AppImage, all for x86_64.
+macOS, Windows and Linux. On Linux it is an .rpm for Fedora, a .deb for Ubuntu and Debian, and an AppImage, all for x86_64; see Oya Factory for Linux.
 
 ### Does Oya Factory send my code anywhere?
 
@@ -204,4 +204,52 @@ A readiness scan, an agent team and the skills your stack needs, added and kept 
 Conductor details are from conductor.build and its documentation as of 23 November 2026; “Not stated” means its site does not say.
 
 Page: https://oyafactory.com/compare/conductor/
+
+## Oya Factory for Linux
+
+A desktop app for running Claude Code, Codex and OpenCode side by side on Linux: each task on its own git branch, your project's checks after every turn, and any turn rewindable. Free and open source.
+
+### Fedora
+
+Download OyaFactory.rpm, then run sudo dnf install ./OyaFactory.rpm. dnf brings in WebKitGTK 4.1 and GTK 3.
+
+### Ubuntu and Debian
+
+Download OyaFactory.deb, then run sudo apt install ./OyaFactory.deb. apt brings in WebKitGTK 4.1 and GTK 3.
+
+### Any other distribution
+
+Download OyaFactory.AppImage, then run chmod +x OyaFactory.AppImage and ./OyaFactory.AppImage. It needs FUSE 2 and your desktop's graphics libraries (Fedora: sudo dnf install fuse-libs mesa-libEGL; Ubuntu 22.04: sudo apt install libfuse2 libegl1).
+
+All three packages are for x86_64 and are not signed. Open “Oya Factory” from your applications menu after installing.
+
+- Agents browse in the lane's own Browser tab inside Oya Factory. Oya Browser, the other choice on macOS and Windows, has no Linux build yet.
+- Shortcuts use Ctrl+Shift, as on Windows.
+- There is no arm64 package yet.
+
+### Which Linux distributions does Oya Factory run on?
+
+The .rpm is for Fedora, the .deb is for Ubuntu and Debian, and the AppImage runs on other distributions with glibc 2.35 or newer. All three are for x86_64. It was tested on Fedora 44 and Ubuntu 22.04.
+
+### How do I install Oya Factory on Fedora?
+
+Download OyaFactory.rpm and run sudo dnf install ./OyaFactory.rpm. dnf installs WebKitGTK 4.1 and GTK 3 with it.
+
+### How do I install Oya Factory on Ubuntu or Debian?
+
+Download OyaFactory.deb and run sudo apt install ./OyaFactory.deb. apt installs WebKitGTK 4.1 and GTK 3 with it.
+
+### Does Oya Factory update itself on Linux?
+
+The AppImage does. A .rpm or .deb install tells you when a new version is out and links to it; install the new package to update.
+
+### Is there an arm64 build for Linux?
+
+Not yet. The Linux packages are x86_64 only.
+
+### Do Claude Code and Codex work in Oya Factory on Linux?
+
+Oya Factory drives the agent CLIs installed on your machine, so install and sign in to Claude Code, Codex or OpenCode for Linux first. Each agent runs in its own lane, on its own git branch.
+
+Page: https://oyafactory.com/linux/
 

@@ -7,6 +7,7 @@ Oya Factory is made by Oya (https://oya.dev). It drives the agent CLIs you alrea
 ## Pages
 
 - [Home](https://oyafactory.com/): what Oya Factory is, its features, a comparison with running an agent in a terminal, and an FAQ
+- [Oya Factory for Linux](https://oyafactory.com/linux/): the .rpm for Fedora, the .deb for Ubuntu and Debian and the AppImage, how to install each, and what differs on Linux
 - [Oya Factory vs Orca](https://oyafactory.com/compare/orca/): side by side with Orca (orca.dev)
 - [Oya Factory vs Conductor](https://oyafactory.com/compare/conductor/): side by side with Conductor (conductor.build)
 - [Full text for LLMs](https://oyafactory.com/llms-full.txt): everything on this site in one plain-text file
@@ -14,6 +15,11 @@ Oya Factory is made by Oya (https://oya.dev). It drives the agent CLIs you alrea
 ## Get it
 
 - [Download for macOS, Windows and Linux](https://github.com/OyadotAI/keel-releases/releases/latest)
+- [macOS disk image](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.dmg)
+- [Windows installer](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory-setup.exe)
+- [Linux .rpm, Fedora, x86_64](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.rpm)
+- [Linux .deb, Ubuntu and Debian, x86_64](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.deb)
+- [Linux AppImage, x86_64](https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.AppImage)
 - [Source code (MIT)](https://github.com/OyadotAI/keel)
 - [Privacy](https://github.com/OyadotAI/keel/blob/main/docs/privacy.md)
 

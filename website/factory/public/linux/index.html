@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- Oya Factory on Linux: the packages, how to install each, and what is and is not there yet. Every claim was measured on Fedora 44 and Ubuntu 22.04. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oya Factory for Linux: Claude Code and Codex desktop app (.rpm, .deb, AppImage)</title>
+  <meta name="description" content="Run Claude Code, Codex and OpenCode side by side on Linux. Oya Factory is a free, open-source desktop app for Fedora, Ubuntu and Debian: an .rpm, a .deb and an AppImage for x86_64.">
+  <link rel="canonical" href="https://oyafactory.com/linux/">
+  <meta property="og:title" content="Oya Factory for Linux">
+  <meta property="og:description" content="Run Claude Code, Codex and OpenCode side by side on Linux. Oya Factory is a free, open-source desktop app for Fedora, Ubuntu and Debian: an .rpm, a .deb and an AppImage for x86_64.">
+  <meta property="og:url" content="https://oyafactory.com/linux/">
+  <meta property="og:image" content="https://oyafactory.com/assets/oya-factory-workspace.png">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#1a1a1a">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="alternate" type="text/plain" href="https://oyafactory.com/llms.txt" title="LLM summary">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "name": "Oya Factory for Linux", "url": "https://oyafactory.com/linux/", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux (Fedora, Ubuntu, Debian), x86_64", "processorRequirements": "x86_64", "softwareRequirements": "WebKitGTK 4.1, GTK 3, glibc 2.35 or newer", "fileFormat": ["application/x-rpm", "application/vnd.debian.binary-package", "application/x-iso9660-appimage"], "downloadUrl": ["https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.rpm", "https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.deb", "https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.AppImage"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/licenses/MIT", "codeRepository": "https://github.com/OyadotAI/keel", "description": "A free, open-source desktop app for Linux that runs Claude Code, Codex, Antigravity and OpenCode side by side, each task on its own git branch, with your project's checks on every turn."}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Which Linux distributions does Oya Factory run on?", "acceptedAnswer": {"@type": "Answer", "text": "The .rpm is for Fedora, the .deb is for Ubuntu and Debian, and the AppImage runs on other distributions with glibc 2.35 or newer. All three are for x86_64. It was tested on Fedora 44 and Ubuntu 22.04."}}, {"@type": "Question", "name": "How do I install Oya Factory on Fedora?", "acceptedAnswer": {"@type": "Answer", "text": "Download OyaFactory.rpm and run sudo dnf install ./OyaFactory.rpm. dnf installs WebKitGTK 4.1 and GTK 3 with it."}}, {"@type": "Question", "name": "How do I install Oya Factory on Ubuntu or Debian?", "acceptedAnswer": {"@type": "Answer", "text": "Download OyaFactory.deb and run sudo apt install ./OyaFactory.deb. apt installs WebKitGTK 4.1 and GTK 3 with it."}}, {"@type": "Question", "name": "Does Oya Factory update itself on Linux?", "acceptedAnswer": {"@type": "Answer", "text": "The AppImage does. A .rpm or .deb install tells you when a new version is out and links to it; install the new package to update."}}, {"@type": "Question", "name": "Is there an arm64 build for Linux?", "acceptedAnswer": {"@type": "Answer", "text": "Not yet. The Linux packages are x86_64 only."}}, {"@type": "Question", "name": "Do Claude Code and Codex work in Oya Factory on Linux?", "acceptedAnswer": {"@type": "Answer", "text": "Oya Factory drives the agent CLIs installed on your machine, so install and sign in to Claude Code, Codex or OpenCode for Linux first. Each agent runs in its own lane, on its own git branch."}}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Oya Factory", "item": "https://oyafactory.com/"}, {"@type": "ListItem", "position": 2, "name": "Linux", "item": "https://oyafactory.com/linux/"}]}]}</script>
+</head>
+<body>
+  <header class="nav wrap">
+    <a class="brand" href="/" aria-label="Oya Factory home"><img src="/assets/logo.svg" alt="" width="28" height="28"><span>Oya Factory</span></a>
+    <nav aria-label="Primary"><a href="/#story">The story</a><a href="/#faq">FAQ</a><a class="nav-cta" href="#install">Download</a></nav>
+  </header>
+  <main class="page wrap">
+    <h1>Oya Factory for Linux.</h1>
+    <p class="lede">A desktop app for running Claude Code, Codex and OpenCode side by side on Linux: each task on its own git branch, your project's checks after every turn, and any turn rewindable. Free and open source.</p>
+    <section aria-labelledby="install-title" id="install">
+      <h2 id="install-title">Install</h2>
+      <ol class="reasons">
+        <li><span class="num">01</span><div><h3>Fedora</h3><p>Download <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.rpm">OyaFactory.rpm</a>, then run <code>sudo dnf install ./OyaFactory.rpm</code>. dnf brings in WebKitGTK 4.1 and GTK 3.</p></div></li>
+        <li><span class="num">02</span><div><h3>Ubuntu and Debian</h3><p>Download <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.deb">OyaFactory.deb</a>, then run <code>sudo apt install ./OyaFactory.deb</code>. apt brings in WebKitGTK 4.1 and GTK 3.</p></div></li>
+        <li><span class="num">03</span><div><h3>Any other distribution</h3><p>Download <a href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.AppImage">OyaFactory.AppImage</a>, then run <code>chmod +x OyaFactory.AppImage</code> and <code>./OyaFactory.AppImage</code>. It needs FUSE 2 and your desktop's graphics libraries (Fedora: <code>sudo dnf install fuse-libs mesa-libEGL</code>; Ubuntu 22.04: <code>sudo apt install libfuse2 libegl1</code>).</p></div></li>
+      </ol>
+      <p class="note">All three packages are for x86_64 and are not signed. Open “Oya Factory” from your applications menu after installing.</p>
+    </section>
+    <section aria-labelledby="glance-title">
+      <h2 id="glance-title">The packages at a glance</h2>
+      <div class="table-scroll"><table><thead><tr><th scope="col"></th><th scope="col">.rpm</th><th scope="col">.deb</th><th scope="col">AppImage</th></tr></thead><tbody>
+        <tr><th scope="row">For</th><td>Fedora</td><td>Ubuntu, Debian</td><td>Other distributions</td></tr>
+        <tr><th scope="row">Install with</th><td>dnf</td><td>apt</td><td>Nothing: make it executable and run it</td></tr>
+        <tr><th scope="row">Updates</th><td>Tells you a version is out; install the new package</td><td>Tells you a version is out; install the new package</td><td>Updates itself</td></tr>
+        <tr><th scope="row">Tested on</th><td>Fedora 44</td><td>Ubuntu 22.04</td><td>Fedora 44</td></tr>
+        <tr><th scope="row">Architecture</th><td>x86_64</td><td>x86_64</td><td>x86_64</td></tr>
+      </tbody></table></div>
+    </section>
+    <section aria-labelledby="first-title">
+      <h2 id="first-title">Your first turn</h2>
+      <ol class="steps">
+        <li>Install an agent's CLI and sign in to it: Claude Code, Codex or OpenCode.</li>
+        <li>Open Oya Factory and choose a git repository. Nothing in it has to change.</li>
+        <li>Start a lane and say what you want built. The files it changes, the commands it runs and your checks' verdict appear beside the reply.</li>
+      </ol>
+    </section>
+    <section aria-labelledby="differs-title">
+      <h2 id="differs-title">What is different on Linux</h2>
+      <ul>
+        <li>Agents browse in the lane's own Browser tab inside Oya Factory. Oya Browser, the other choice on macOS and Windows, has no Linux build yet.</li>
+        <li>Shortcuts use Ctrl+Shift, as on Windows.</li>
+        <li>There is no arm64 package yet.</li>
+      </ul>
+    </section>
+    <section class="faq" aria-labelledby="faq-title" id="faq">
+      <h2 id="faq-title">Questions</h2>
+      <div class="faq-list">
+        <details><summary>Which Linux distributions does Oya Factory run on?</summary><p>The .rpm is for Fedora, the .deb is for Ubuntu and Debian, and the AppImage runs on other distributions with glibc 2.35 or newer. All three are for x86_64. It was tested on Fedora 44 and Ubuntu 22.04.</p></details>
+        <details><summary>How do I install Oya Factory on Fedora?</summary><p>Download OyaFactory.rpm and run sudo dnf install ./OyaFactory.rpm. dnf installs WebKitGTK 4.1 and GTK 3 with it.</p></details>
+        <details><summary>How do I install Oya Factory on Ubuntu or Debian?</summary><p>Download OyaFactory.deb and run sudo apt install ./OyaFactory.deb. apt installs WebKitGTK 4.1 and GTK 3 with it.</p></details>
+        <details><summary>Does Oya Factory update itself on Linux?</summary><p>The AppImage does. A .rpm or .deb install tells you when a new version is out and links to it; install the new package to update.</p></details>
+        <details><summary>Is there an arm64 build for Linux?</summary><p>Not yet. The Linux packages are x86_64 only.</p></details>
+        <details><summary>Do Claude Code and Codex work in Oya Factory on Linux?</summary><p>Oya Factory drives the agent CLIs installed on your machine, so install and sign in to Claude Code, Codex or OpenCode for Linux first. Each agent runs in its own lane, on its own git branch.</p></details>
+      </div>
+    </section>
+    <section class="open" aria-label="Get Oya Factory">
+      <div><h2>Get Oya Factory for Linux</h2><p>Free and open source (MIT). No account.</p></div>
+      <div class="ctas"><a class="button primary" href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.rpm">.rpm for Fedora</a><a class="button primary" href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.deb">.deb for Ubuntu</a><a class="button" href="https://github.com/OyadotAI/keel-releases/releases/latest/download/OyaFactory.AppImage">AppImage</a></div>
+    </section>
+  </main>
+  <footer class="foot wrap"><a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="22" height="22"><span>Oya Factory</span></a><nav aria-label="More"><a href="/">Home</a><a href="/linux/">Linux</a><a href="/compare/orca/">vs Orca</a><a href="/compare/conductor/">vs Conductor</a><a href="/llms.txt">llms.txt</a></nav></footer>
+</body>
+</html>
