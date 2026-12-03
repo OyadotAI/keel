@@ -606,6 +606,7 @@ export const useStore = create<State>()((set, getState, api) => {
       // An older daemon has no record; the chip then reads the warnings alone, as before.
       void readSetupRecord(ep).then((r) => set((s) => ({ setupRun: { ...s.setupRun, [path]: r } })), () => undefined);
       for (const lid of lanesOf(path)) void names.register(lid);
+      void prune(path, ep);
       void poll(path);
       // Through `sessionsChanged`, not straight into the project: what ended in the gap — a turn,
       // a session and the background agents it took with it — is what a reconnect is for.
@@ -781,6 +782,20 @@ export const useStore = create<State>()((set, getState, api) => {
         if (getState().active === lid) void getState().refreshGit(lid);
       }, 300),
     );
+  }
+
+  /// Drops the cards the daemon no longer holds. `poll` only adds, and a card withdrawn while the
+  /// window was away (asleep, a daemon restart) sent its `withdrawn` into the gap: it stayed on
+  /// screen with live buttons, and Approve on a plan said "no longer waiting". Only cards held
+  /// before the read are judged, so one that arrives during it is never taken for a stale one.
+  async function prune(path: string, ep: Endpoint) {
+    const before = new Set(lanesOf(path).flatMap((lid) => getState().lanes[lid]?.pending.map((p) => p.id) ?? []));
+    if (!before.size) return;
+    const open = await get<Pending[]>(ep, "/api/approve/open").catch(() => undefined);
+    if (!open) return; // A daemon without the route keeps what it showed, as before.
+    const held = new Set(open.map((p) => p.id));
+    const stale = (id: string) => before.has(id) && !held.has(id);
+    for (const lid of lanesOf(path)) lane(lid, (l) => (l.pending.some((p) => stale(p.id)) ? { pending: l.pending.filter((p) => !stale(p.id)) } : {}));
   }
 
   /// Questions waiting for a lane. The daemon hands each out once, so they are kept here.
@@ -1720,7 +1735,12 @@ export const useStore = create<State>()((set, getState, api) => {
             id: p.id, decision: "deny", session: p.session_id || l.session,
             rules: [], scope: "once", answer: "keel:plan-approved",
           });
-          if (!result.ok) throw new Error("This plan is no longer waiting for approval.");
+          if (!result.ok) {
+            // Gone from the daemon (its four minutes ran out, or the turn ended): the card can never
+            // be answered, so it goes, and the banner says why rather than leaving a dead button.
+            lane(lid, (now) => ({ pending: now.pending.filter((x) => x.id !== p.id), error: "This plan stopped waiting before it was approved, so nothing was built. Ask for the plan again." }));
+            return;
+          }
           const plan = typeof p.input.plan === "string" ? `\n\n${p.input.plan}` : "";
           lane(lid, (now) => ({
             mode: "acceptEdits", error: undefined,
