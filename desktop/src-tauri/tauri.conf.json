@@ -3,9 +3,9 @@
   "productName": "Oya Factory",
   "identifier": "ai.oya.factory",
   "build": {
-    "beforeDevCommand": "pnpm runtime:build && pnpm runtime:stage && pnpm dev",
+    "beforeDevCommand": "pnpm runtime:build && pnpm runtime:stage && pnpm phone:stage && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm runtime:build && pnpm build",
+    "beforeBuildCommand": "pnpm runtime:build && pnpm phone:stage && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -56,7 +56,8 @@
       }
     },
     "resources": {
-      "runtime/": "runtime/"
+      "runtime/": "runtime/",
+      "phone/": "phone/"
     },
     "linux": {
       "deb": {

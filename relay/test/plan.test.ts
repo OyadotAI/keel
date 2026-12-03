@@ -54,6 +54,8 @@ it("cannot be made a free relay by a variable or a bare deploy", async () => {
   expect(config).not.toMatch(/"PLAN_CHECK"/);
   expect(parsed.vars?.OYA_API).toBeUndefined();
   for (const name of ["dev", "prod"]) expect(parsed.env[name].vars?.OYA_API, name).toBe("https://oyabrowser.com");
+  // And each deployed environment limits how often one address may dial.
+  for (const name of ["dev", "prod"]) expect((parsed.env[name] as { ratelimits?: { name: string }[] }).ratelimits?.[0].name, name).toBe("DIALS");
   const off = { PLAN_CHECK: "off" } as Env;
   expect(await entitled(null, off)).toEqual({ ok: true });
   expect(await entitled(null, { ...off, OYA_API: "https://oya.test" })).toEqual({ ok: false, reason: "signed-out" });

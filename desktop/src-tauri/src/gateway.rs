@@ -15,9 +15,9 @@ use std::time::{Duration, Instant};
 /// The gateway's port when it is free. Fixed, because a paired phone stores it.
 pub const USUAL_PORT: u16 = 7787;
 
-/// The relay the "4G" reach dials, when this build has one. Compiled in like the telemetry keys
-/// (`KEEL_RELAY_URL`), and `release.yml` does not set it: until the reach is released, a release
-/// build has no relay, the gateway is told of none, and the app draws no such option. A
+/// The relay the "4G" reach dials. Compiled in like the telemetry keys (`KEEL_RELAY_URL`, set by
+/// `release.yml` for the app and the daemon it ships alike, which dials that one and no other).
+/// A build without it has no relay, the gateway is told of none, and the app draws no 4G. A
 /// development build may also take it from the environment, to try a relay running locally.
 fn relay_url() -> Option<String> {
     let built = option_env!("KEEL_RELAY_URL").map(str::to_string);

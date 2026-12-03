@@ -13,6 +13,7 @@
     "picker-check": "node scripts/picker/check.mjs",
     "runtime:build": "node scripts/runtime-build.mjs",
     "runtime:stage": "node scripts/runtime-stage.mjs",
+    "phone:stage": "node scripts/phone-stage.mjs",
     "test:runtime": "node --test runtime/*.node.mjs"
   },
   "dependencies": {

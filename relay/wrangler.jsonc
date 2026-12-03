@@ -24,12 +24,16 @@
     "dev": {
       "name": "oya-factory-relay-dev",
       "vars": { "OYA_API": "https://oyabrowser.com" },
+      // A computer dials once and again after a drop; twenty a minute from one address is not one.
+      "ratelimits": [{ "name": "DIALS", "namespace_id": "7787001", "simple": { "limit": 20, "period": 60 } }],
       "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer"] }]
     },
     "prod": {
       "name": "oya-factory-relay",
       "vars": { "OYA_API": "https://oyabrowser.com" },
+      // A computer dials once and again after a drop; twenty a minute from one address is not one.
+      "ratelimits": [{ "name": "DIALS", "namespace_id": "7787002", "simple": { "limit": 20, "period": 60 } }],
       "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer"] }]
     }

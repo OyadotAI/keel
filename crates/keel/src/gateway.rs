@@ -18,6 +18,7 @@
 
 mod account;
 mod frame;
+mod page;
 mod proxy;
 mod relay;
 mod seal;
@@ -459,6 +460,8 @@ impl Gateway {
     /// A phone's routes. Redeeming a code is the only one open to a device with no token.
     fn remote(&self) -> Router {
         Router::new()
+            .route("/pair", get(page::pair))
+            .route("/assets/{name}", get(page::asset))
             .route("/api/pair/complete", post(complete))
             .route("/api/projects", get(projects))
             .route("/p/{id}/{*rest}", any(forward))
@@ -732,7 +735,8 @@ async fn remote_guard(
     req.extensions_mut()
         .insert(Cut(gateway.0.epoch.subscribe()));
     let path = req.uri().path();
-    if path == "/api/pair/complete" {
+    // Redeeming a code, and the page that does it: a phone has no token until these work.
+    if path == "/api/pair/complete" || page::public(path) {
         return Ok(next.run(req).await);
     }
     // No daemon routes these any more; this is the sentence, not the lock.
@@ -769,14 +773,13 @@ fn encoded(value: &str) -> String {
         .collect()
 }
 
-/// What the QR says: where to redeem the code, and the code. Versioned, so the apps can change.
+/// What the QR says: the page on this gateway that redeems the code, and the code.
+///
+/// An ordinary address, so a phone's camera opens it in the browser with nothing installed;
+/// a link of Oya Factory's own kind was a code nothing could read. The code is in the
+/// fragment, which a browser keeps to itself. Versioned, so a client can tell what it has.
 fn pairing_url(code: &str, addr: SocketAddr, name: &str) -> String {
-    format!(
-        "keel://pair?v=1&c={code}&p={}&h={}&n={}",
-        addr.port(),
-        addr.ip(),
-        encoded(name)
-    )
+    format!("http://{addr}/pair#v=1&c={code}&n={}", encoded(name))
 }
 
 fn qr(url: &str) -> Result<String, String> {
@@ -1076,7 +1079,7 @@ mod tests {
         let url = pairing_url("482913", addr, "Mo's MacBook & co");
         assert_eq!(
             url,
-            "keel://pair?v=1&c=482913&p=7787&h=100.64.0.7&n=Mo%27s%20MacBook%20%26%20co"
+            "http://100.64.0.7:7787/pair#v=1&c=482913&n=Mo%27s%20MacBook%20%26%20co"
         );
         let svg = qr(&url).unwrap();
         assert!(svg.starts_with("<?xml") || svg.starts_with("<svg"));

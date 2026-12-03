@@ -59,6 +59,12 @@ fn start(bind: &str, extra: &[&str]) -> Option<Gateway> {
     let keel = home.path().join(".keel");
     std::fs::create_dir_all(&keel).unwrap();
     std::fs::write(keel.join("state.json"), format!(r#"{{"bind":"{bind}"}}"#)).unwrap();
+    // A page of the test's own, so this suite needs nothing the page's toolchain builds.
+    let page = home.path().join("phone");
+    std::fs::create_dir_all(page.join("assets")).unwrap();
+    let html = r#"<!doctype html><div id="app"></div><script type="module" src="/assets/app-TEST.js"></script>"#;
+    std::fs::write(page.join("pair.html"), html).unwrap();
+    std::fs::write(page.join("assets/app-TEST.js"), "// the page").unwrap();
     let local = SocketAddr::from(([127, 0, 0, 1], free_port()));
     let outer = SocketAddr::from(([127, 0, 0, 1], free_port()));
     let mut child = Command::new(env!("CARGO_BIN_EXE_keel"))
@@ -66,6 +72,7 @@ fn start(bind: &str, extra: &[&str]) -> Option<Gateway> {
         .args(["--outer", &outer.to_string()])
         .args(extra)
         .env("KEEL_HOME", home.path())
+        .env("KEEL_PHONE_PAGE", &page)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         // Set `KEEL_TEST_STDERR` to see why a gateway under test went away.
@@ -178,9 +185,12 @@ fn begin(g: &Gateway) -> String {
     assert_eq!(status, 200, "{body}");
     let begun = json(&body);
     let url = begun["url"].as_str().unwrap();
-    assert!(url.starts_with("keel://pair?v=1&c="), "{url}");
     assert!(
-        url.contains(&format!("&p={}&h=127.0.0.1", g.outer.port())),
+        url.starts_with("http://") && url.contains("/pair#v=1&c="),
+        "{url}"
+    );
+    assert!(
+        url.starts_with(&format!("http://127.0.0.1:{}/pair#", g.outer.port())),
         "{url}"
     );
     assert!(begun["svg"].as_str().unwrap().contains("<svg"));
@@ -661,6 +671,29 @@ fn a_network_request_cannot_claim_to_be_a_relayed_session() {
     let marked = marked.expect("the device paired");
     assert!(marked["confirm"].is_null(), "{marked}");
     assert_ne!(marked["relay"], true, "{marked}");
+}
+
+/// The address in the QR answers with the page, with no token: a phone has none until it
+/// pairs. Everything else on the network side still needs one.
+#[test]
+fn the_page_in_the_qr_is_served_to_a_phone_with_no_token() {
+    let g = gateway("lan", &[]);
+    begin(&g);
+    let (status, page) = http(g.outer, "GET", "/pair", None, "");
+    assert_eq!(status, 200, "{page}");
+    assert!(page.contains("<div id=\"app\">"), "{page}");
+    let script = page
+        .split("src=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next());
+    let script = script.expect("the page names its script");
+    assert!(script.starts_with("/assets/"), "{script}");
+    assert_eq!(http(g.outer, "GET", script, None, "").0, 200);
+    assert_eq!(
+        http(g.outer, "GET", "/assets/..%2Fpair.html", None, "").0,
+        404
+    );
+    assert_eq!(http(g.outer, "GET", "/api/projects", None, "").0, 401);
 }
 
 #[test]

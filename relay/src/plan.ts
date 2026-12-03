@@ -11,6 +11,12 @@ export interface Env {
   COMPUTER: DurableObjectNamespace;
   /** The phone page's built files (`public/`). */
   ASSETS: Fetcher;
+  /**
+   * How often one address may dial as a computer. Each dial asks oyabrowser.com about a key,
+   * and anyone can mint a rendezvous id, so without this the relay is a way to test stolen
+   * keys from Cloudflare's addresses. Absent in tests and in `wrangler dev`.
+   */
+  DIALS?: RateLimit;
   /** Where accounts live: `https://oyabrowser.com`. */
   OYA_API?: string;
   /**

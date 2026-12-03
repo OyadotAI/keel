@@ -69,6 +69,19 @@ test("a link never replaces a confirmed pairing on its own, and a broken one cos
   expect(choose({ ...mine, confirmed: false }, link("b")).pairing).toMatchObject({ r: "b".repeat(22) });
 });
 
+test("a link to the computer's own page carries six digits and pairs with that computer", () => {
+  const direct = parse("#v=1&c=482913&n=Studio%20Mac");
+  expect(direct).toEqual({ direct: true, r: "", k: "", secret: "482913", name: "Studio Mac" });
+  for (const broken of ["#v=1&c=48291", "#v=1&c=abcdef", "#v=1"]) expect(parse(broken)).toBeUndefined();
+  // It replaces whatever was kept without asking: what is kept belongs to this address alone.
+  const kept = { direct: true, r: "", k: "", name: "Studio Mac", token: "t", confirmed: true };
+  expect(choose(kept, "#v=1&c=482913&n=Studio%20Mac").pairing).toMatchObject({ secret: "482913" });
+  const items = new Map<string, string>();
+  const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) } as unknown as Storage;
+  save(storage, kept);
+  expect(load(storage)).toEqual(kept);
+});
+
 // Every agent's lane is drawn from the same ops, so the page has no reason to know one by name.
 // A check on the agent here is the parity bug the desktop already paid for once.
 test("the page names no agent", () => {

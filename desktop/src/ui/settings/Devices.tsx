@@ -25,7 +25,7 @@ export function DevicesView({ state, actions }: { state: DevicesState; actions: 
   const { view } = state;
   return <section className="settings-section devices">
     <h2>Phones</h2>
-    <Banner>The Oya Factory phone apps aren’t out yet. Pairing already works for a client built on the documented API.</Banner>
+    <p className="muted">Use Oya Factory from your phone’s browser: pair it here, and there is nothing to install on the phone.</p>
     {state.error && <><Banner tone="error">Couldn’t load devices. {state.error}</Banner><button onClick={actions.retry}>Try again</button></>}
     {!view && !state.error && <p className="muted">Checking…</p>}
     {view && !state.error && <Reachable view={view} state={state} actions={actions} />}
@@ -107,7 +107,7 @@ function PairingDialog({ code, left, cancel }: { code: Code; left: number; cance
       </div>
     </div>
     {digits
-      ? <p>Scan the code in the Oya Factory app, or type the numbers there. The app isn’t released yet.</p>
+      ? <p>Scan with your phone’s camera. It opens in the phone’s browser; there is nothing to install. The phone must be on the same {code.address.startsWith("100.") ? "tailnet" : "network"} as this computer.</p>
       : <p>Scan with your phone’s camera, or copy the link and open it on your phone. It opens in the phone’s browser; there is nothing to install.</p>}
     <div className="actions"><button onClick={cancel}>Cancel</button></div>
   </Dialog>;

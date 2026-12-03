@@ -2,10 +2,11 @@
 // what the person types or answers. The screens draw the store and call these; nothing here
 // touches the document, so all of it runs under test with a pretend computer.
 import { api, Refused, type Api } from "./api";
-import { Connection, type Status } from "./connection";
+import { Connection, type Begun, type Status, type Transport } from "./connection";
+import { Direct } from "./direct";
 import { EMPTY, fold, type LaneView, type Pending } from "./fold";
 import { type Pairing } from "./link";
-import { Cut, type Session, type Socket } from "./session";
+import { Cut, type Socket } from "./session";
 import { create, type Store } from "./store";
 
 /** How often an unconfirmed phone asks whether it has been confirmed. */
@@ -18,6 +19,8 @@ export const HOME_POLL_MS = 15_000;
 const STREAM_RETRY_MS = 1000;
 const NOT_FOUND = 404;
 const CONFLICT = 409;
+const UUID_BYTES = 16;
+const HEX = 16;
 
 export interface LaneInfo {
   id: string;
@@ -49,6 +52,8 @@ export type Pair =
   | { kind: "connecting" }
   | { kind: "waiting"; code: string }
   | { kind: "used"; code: string }
+  /** A code typed or scanned on the computer's own network that the computer would not take. */
+  | { kind: "expired" }
   | { kind: "timeout" }
   | { kind: "revoked" }
   | { kind: "paired" };
@@ -83,6 +88,8 @@ export function closedBecause(lane: LaneInfo): string | undefined {
 interface Seams {
   /** Open a socket to rendezvous `r` on the relay. */
   dial(r: string): Socket;
+  /** `fetch` against the computer that served this page, for a pairing made on its own network. */
+  ask?: typeof fetch;
   /** Keep the pairing, or forget it. */
   keep(pairing: Pairing | undefined): void;
   deviceName: string;
@@ -105,6 +112,14 @@ export interface Controller {
   answer(card: Pending, choice: unknown): Promise<void>;
   /** Stop every timer and stream: the page is going away (tests). */
   close(): void;
+}
+
+/** A random id. `crypto.randomUUID` exists only on a secure page, and a page served over the
+ *  local network is not one; random bytes are there either way. */
+function uuid(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const hex = [...crypto.getRandomValues(new Uint8Array(UUID_BYTES))].map((b) => b.toString(HEX).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -130,14 +145,10 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
     if (next) kept = next;
     seams.keep(next);
   };
-  const connection = new Connection({
-    dial: () => seams.dial(kept.r),
-    r: kept.r,
-    k: kept.k,
-    now,
-    changed: (status) => store.set({ status }),
-    began: (session) => void began(session),
-  });
+  const heard = { now, changed: (status: Status) => store.set({ status }), began: (session: Begun) => void began(session) };
+  const connection: Transport = kept.direct
+    ? new Direct({ ...heard, ask: seams.ask ?? ((input, init) => fetch(input, init)) })
+    : new Connection({ ...heard, dial: () => seams.dial(kept.r), r: kept.r, k: kept.k });
   const calls: Api = api(connection, () => kept.token, revoked);
   store.set({ name: kept.name, status: connection.status, pair: kept.confirmed ? { kind: "paired" } : { kind: "connecting" } });
 
@@ -156,13 +167,13 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
     if (kept.confirmed && !over) end({ kind: "revoked" });
   }
 
-  async function began(session: Session) {
+  async function began(session: Begun) {
     if (kept.confirmed) return void refresh();
     if (!kept.token) await redeem(session);
     if (kept.token && !confirming) void confirm();
   }
 
-  async function redeem(session: Session) {
+  async function redeem(session: Begun) {
     try {
       const made = await calls.post<{ token: string }>("/api/pair/complete", { code: kept.secret, device_name: seams.deviceName });
       // Kept before anything else: a reload must show this same code, not a new session's.
@@ -170,13 +181,14 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
     } catch (why) {
       // Shown even now: a link someone else redeemed first is told apart by this code.
       // Any refusal ends it: a cut connection is retried by the next session, a "no" is not.
-      if (why instanceof Refused) end({ kind: "used", code: session.confirm });
+      if (why instanceof Refused) end(kept.direct ? { kind: "expired" } : { kind: "used", code: session.confirm });
     }
   }
 
   async function confirm() {
     confirming = true;
-    store.set({ pair: { kind: "waiting", code: kept.code ?? "" } });
+    // On the computer's own network there is nothing to confirm: the first answer lets it in.
+    if (!kept.direct) store.set({ pair: { kind: "waiting", code: kept.code ?? "" } });
     while (!over && !kept.confirmed) {
       if (now() - (kept.since ?? 0) > CONFIRM_WITHIN_MS) return end({ kind: "timeout" });
       try {
@@ -302,7 +314,7 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
       if (open.view.running) await steer(`${base}/control`, open.lane, text);
       else {
         const session = open.view.session ?? (l.known ? l.session : undefined);
-        const body = { id: (seams.uuid ?? (() => crypto.randomUUID()))(), lane: open.lane, prompt: text, mode: "acceptEdits", provider: l.agent, session, wt: l.wt, model: l.model, effort: l.effort, auto_commit: true };
+        const body = { id: (seams.uuid ?? uuid)(), lane: open.lane, prompt: text, mode: "acceptEdits", provider: l.agent, session, wt: l.wt, model: l.model, effort: l.effort, auto_commit: true };
         await sent(`${base}/send`, body);
       }
       here({ sending: false });

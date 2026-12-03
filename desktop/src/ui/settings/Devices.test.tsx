@@ -9,8 +9,8 @@ const closed: GatewayView = { version: 1, port: 7787, usual: 7787, reach: "off",
 const phone = { id: "a1", name: "Mo’s iPhone", issued: "1796000000" };
 const draw = (state: Partial<DevicesState>) => renderToStaticMarkup(<DevicesView state={{ left: 0, ...state }} actions={actions} />);
 
-it("says the phone apps are not out yet, in every state", () => {
-  for (const state of [{}, { view: closed }, { error: "refused" }]) expect(draw(state)).toContain("phone apps aren’t out yet");
+it("says what pairing is for, in every state", () => {
+  for (const state of [{}, { view: closed }, { error: "refused" }]) expect(draw(state)).toContain("from your phone’s browser");
 });
 
 it("offers nothing to pair with while the reach is off, and says why", () => {
@@ -57,6 +57,8 @@ it("shows the code, its countdown and what the phone is being given", () => {
   expect(html).toContain("full control of Oya Factory, including running commands on this computer");
   expect(html).toContain('alt="Pairing QR code"');
   expect(html).toContain("data:image/svg+xml");
+  expect(html).toContain("Scan with your phone’s camera");
+  expect(html).toContain("same network as this computer");
 });
 
 it("says a code expired rather than leaving a dead one on screen", () => {

@@ -23,6 +23,21 @@ const MOST_MS = 30_000;
 /** An offline computer is asked after again, slowly: it may only be waking. */
 const OFFLINE_MS = 15_000;
 
+/** What the page needs of its way to the computer, whichever way that is. */
+export interface Transport {
+  status: Status;
+  /** Begin, or begin again now whatever was being waited for. */
+  retry(): void;
+  /** Let go for good. */
+  close(): void;
+  request(ask: Ask): Promise<Answer>;
+}
+
+/** A session that has begun; `confirm` is its six-digit code, empty where there is none. */
+export interface Begun {
+  confirm: string;
+}
+
 interface Options {
   /** Open a socket to this computer's rendezvous on the relay. */
   dial(): Socket;
@@ -34,7 +49,7 @@ interface Options {
   now?(): number;
 }
 
-export class Connection {
+export class Connection implements Transport {
   status: Status = { kind: "connecting" };
   private session: Session | undefined;
   private waiters: { resolve(session: Session): void; reject(why: Error): void }[] = [];

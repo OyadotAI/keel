@@ -583,13 +583,23 @@ const TAILSCALE_CEILING: std::time::Duration = std::time::Duration::from_secs(3)
 
 /// Where the Tailscale CLI is, beyond `PATH`: an app launched from the Dock or the Start menu
 /// does not have a shell's `PATH`, and the Mac App Store build puts no CLI on it at all.
+///
+/// The wrappers come before the app's own binary: measured on macOS 26 with Tailscale 1.9x, the
+/// binary inside `Tailscale.app` run directly answers "The Tailscale GUI failed to start" and no
+/// address, while `/usr/local/bin/tailscale` (a two-line script running that same binary) works.
 const TAILSCALE_PLACES: &[&str] = &[
     "tailscale",
-    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
-    "/opt/homebrew/bin/tailscale",
     "/usr/local/bin/tailscale",
+    "/opt/homebrew/bin/tailscale",
+    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
     "C:\\Program Files\\Tailscale\\tailscale.exe",
 ];
+
+/// Tailscale's own address inside every tailnet (its DNS). Only the tunnel routes it, so the
+/// address this machine would send from to reach it is its tailnet address while the tunnel is
+/// up, and an ordinary one when it is not.
+const TAILSCALE_SERVICE: (std::net::Ipv4Addr, u16) =
+    (std::net::Ipv4Addr::new(100, 100, 100, 100), 53);
 
 /// This machine's tailnet address, when the tunnel is actually up.
 ///
@@ -599,6 +609,42 @@ const TAILSCALE_PLACES: &[&str] = &[
 /// the person as "Can't assign requested address (os error 49)". An address that is not here
 /// reads as Tailscale being down, which is what it is.
 pub fn tailscale_ip() -> Option<std::net::Ipv4Addr> {
+    routed().or_else(from_the_cli)
+}
+
+/// The tailnet address as the system's routes say it, with no program to find or run: an app
+/// started from the Dock has no shell's `PATH`, and the CLI it could find may not answer (see
+/// [`TAILSCALE_PLACES`]). Connecting a UDP socket sends nothing; it only picks a route.
+///
+/// Only when that route is not the ordinary one: with Tailscale down, `100.100.100.100` goes out
+/// the default route, and a carrier network (Starlink, a hotel, a USB modem) can give this
+/// machine a `100.64/10` address there too. Taken for Tailscale, it would have put pairing in
+/// the clear on a shared network the person never chose. Where the two routes agree — that, or
+/// an exit node sending everything through the tunnel — the CLI decides.
+fn routed() -> Option<std::net::Ipv4Addr> {
+    let tunnel = source_for(TAILSCALE_SERVICE)?;
+    (Some(tunnel) != source_for(ORDINARY))
+        .then_some(tunnel)
+        .filter(tailnet)
+        .filter(on_this_machine)
+}
+
+/// An address in TEST-NET-1, reached by the default route. Nothing is sent to it.
+const ORDINARY: (std::net::Ipv4Addr, u16) = (std::net::Ipv4Addr::new(192, 0, 2, 1), 9);
+
+/// The address this machine would send from to reach `to`. Connecting a UDP socket sends
+/// nothing; it only picks a route.
+fn source_for(to: (std::net::Ipv4Addr, u16)) -> Option<std::net::Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect(to).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) => Some(ip),
+        std::net::IpAddr::V6(_) => None,
+    }
+}
+
+/// The tailnet address as Tailscale's own CLI says it, where the route did not say one.
+fn from_the_cli() -> Option<std::net::Ipv4Addr> {
     // One ceiling for the whole question, not one per place a CLI might be.
     let deadline = std::time::Instant::now() + TAILSCALE_CEILING;
     TAILSCALE_PLACES.iter().find_map(|cli| {
@@ -667,6 +713,18 @@ fn bounded_output(program: &str, args: &[&str], ceiling: std::time::Duration) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whatever the route says, it is either a tailnet address this machine holds or nothing:
+    /// a machine with Tailscale down routes `100.100.100.100` out of its ordinary address.
+    #[test]
+    fn the_routed_tailnet_address_is_one_or_nothing() {
+        if let Some(ip) = routed() {
+            assert!(tailnet(&ip), "{ip}");
+            assert!(on_this_machine(&ip), "{ip}");
+            // Never the address everything else goes out of: that is the network, not the tunnel.
+            assert_ne!(Some(ip), source_for(ORDINARY), "{ip}");
+        }
+    }
 
     /// The agent can `curl` loopback. It must not be able to approve itself or trust the project.
     #[test]

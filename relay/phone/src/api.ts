@@ -1,7 +1,7 @@
 // The calls the page makes to the computer, as the desktop window makes them: the same paths
 // and bodies (`docs/mobile-api.md`), carried over the sealed session with the phone's token.
 import { text, utf8 } from "./bytes";
-import type { Connection } from "./connection";
+import type { Transport } from "./connection";
 import { events, type ServerEvent } from "./sse";
 
 /** The most a plain (not streamed) answer may be; nothing the page asks for is near it. */
@@ -27,7 +27,7 @@ export interface Api {
 }
 
 /** `token` is read on every call: it is learned while the page is already connected. */
-export function api(connection: Connection, token: () => string | undefined, unauthorized: () => void): Api {
+export function api(connection: Transport, token: () => string | undefined, unauthorized: () => void): Api {
   const headers = (json: boolean): [string, string][] => [
     ...(token() ? ([["authorization", `Bearer ${token()}`]] as [string, string][]) : []),
     ...(json ? ([["content-type", "application/json"]] as [string, string][]) : []),

@@ -98,6 +98,7 @@ const scheme = location.protocol === "https:" ? "wss" : "ws";
 const begin = (pairing: Start["pairing"]) =>
   start(pairing, {
     dial: (r) => new WebSocket(`${scheme}://${location.host}/d/${r}`) as unknown as Socket,
+    ask: (input, init) => fetch(input, init),
     keep: (kept) => save(localStorage, kept),
     deviceName: deviceName(),
   });

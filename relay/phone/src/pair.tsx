@@ -7,11 +7,12 @@ const PAIR: { [K in Pair["kind"]]?: (name: string) => Notice } = {
   bad: () => ({ title: "This link is incomplete.", body: "Scan the code on your computer again." }),
   waiting: (name) => ({ title: "Check your computer.", body: `Confirm on ${name} only if it shows this code. Waiting…` }),
   used: () => ({ title: "This link was already used or has expired.", body: "If your computer shows a different code, choose Not my phone there. Then pair again with a new code." }),
+  expired: () => ({ title: "This code was already used or has expired.", body: "On your computer, choose Pair a phone and scan the new code." }),
   timeout: () => ({ title: "Nobody confirmed in time. Nothing was paired.", body: "On your computer, choose Pair a phone and scan the new code." }),
   revoked: (name) => ({ title: `This phone was removed from ${name}.`, body: "To use it again, pair it again from the computer." }),
 };
 
-const ENDED = new Set<Pair["kind"]>(["none", "bad", "used", "timeout", "revoked"]);
+const ENDED = new Set<Pair["kind"]>(["none", "bad", "used", "expired", "timeout", "revoked"]);
 
 /** The six digits, readable aloud one at a time. */
 function Code({ code }: { code: string }) {
@@ -30,7 +31,7 @@ export function PairScreen({ state, app }: { state: State; app: Controller }) {
       {notice ? (
         <div role={urgent ? "alert" : "status"}>
           <h1 tabIndex={-1}>{notice.title}</h1>
-          {"code" in pair && !stopped && <Code code={pair.code} />}
+          {"code" in pair && pair.code && !stopped && <Code code={pair.code} />}
           <p class="dim">{notice.body}</p>
         </div>
       ) : (

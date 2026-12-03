@@ -13,6 +13,7 @@ const { closes } = protocol;
 const ID = new RegExp(`^[A-Za-z0-9_-]{${protocol.id_length}}$`);
 const CHANNEL_BYTES = 4;
 const NORMAL = 1000;
+const TOO_MANY_REQUESTS = 429;
 const ASSETS = "/assets/";
 const YEAR_SECONDS = 31_536_000;
 /** What every answer for the phone page carries besides its content policy. */
@@ -52,6 +53,10 @@ export default {
     if (url.pathname === "/pair" || url.pathname.startsWith(ASSETS)) return page(request, env, url);
     const [, side, id, ...more] = url.pathname.split("/");
     const socket = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+    if (side === "c" && env.DIALS) {
+      const from = request.headers.get("cf-connecting-ip") ?? "unknown";
+      if (!(await env.DIALS.limit({ key: from })).success) return new Response("Too many connections. Try again in a minute.", { status: TOO_MANY_REQUESTS });
+    }
     if ((side === "c" || side === "d") && ID.test(id ?? "") && more.length === 0 && socket) {
       return env.COMPUTER.get(env.COMPUTER.idFromName(id)).fetch(request);
     }

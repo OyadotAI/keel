@@ -295,9 +295,9 @@ the computer before it can do anything** (`Device.confirm`): the pairing link op
 relay serves, so redeeming it proves only that someone saw it, and the two screens show a code
 from the session's own transcript to tell the person's phone from whoever got there first. A
 token and a code work only on the reach they were made for (`pair::RELAY_SESSION`). The reach exists only for a gateway started with
-`--relay`, which the shell passes from `KEEL_RELAY_URL`; `release.yml` does not set it, so
-release builds draw no 4G until sign-in and the plan check (`relay/src/plan.ts`, decided on the
-relay because the app is open source) are built. `make relay-e2e` runs the real Worker.
+`--relay`, which the shell passes from `KEEL_RELAY_URL`; `release.yml` sets it to the deployed
+relay (`wss://oya-factory-relay.mk-c73.workers.dev`, `pnpm run deploy:prod` in `relay/`), and a
+build without it draws no 4G. `make relay-e2e` runs the real Worker.
 
 **4G is the one paid thing, and the relay is where that is decided** (`relay/src/plan.ts`),
 because a check in an open-source app is a check its reader can delete. The gateway signs in to
@@ -314,10 +314,20 @@ The header's name ends in `key` because Cloudflare's tail and trace events redac
 only when its name says it is one. A released gateway dials the relay it was compiled with and
 no other (`main.rs`), since the key goes to whatever `--relay` names and anything on the machine
 can start the binary: **`KEEL_RELAY_URL` must be set for the daemon's build as well as the
-shell's** when 4G is released. `PLAN_CHECK: "off"` is written in no configuration: `pnpm dev`
+shell's**; `release.yml` sets it for each whole job, so `sidecar.sh` builds the daemon with it. `PLAN_CHECK: "off"` is written in no configuration: `pnpm dev`
 and `make relay-e2e` pass it on the command line, and it is ignored wherever `OYA_API` is set.
-Still to do before any deploy: a per-address rate limit on `/c/`, which today lets anyone who
-mints a rendezvous id test an account key against oyabrowser.com from Cloudflare's addresses.
+`/c/` is rate limited per address (`DIALS`, 20 a minute), because anyone who mints a rendezvous
+id could otherwise test account keys against oyabrowser.com from Cloudflare's addresses.
+
+**On Wi-Fi and Tailscale the same page is served by the gateway itself** (`gateway/page.rs`,
+`GET /pair` and `/assets/*`, the only network routes that need no token, and only while the
+listener is open at all). The QR is `http://<address>/pair#v=1&c=<code>`, which a phone's camera
+opens; it was `keel://pair`, which nothing on a phone could. The page then talks to its own
+origin with `fetch` (`relay/phone/src/direct.ts`) instead of a sealed session, and the app
+bundles the build (`desktop/scripts/phone-stage.mjs`). The tailnet address comes from the route
+to `100.100.100.100` (`pair::routed`) before the CLI: an app started from the Dock has no shell
+`PATH`, and the binary inside `Tailscale.app` answers nothing when run directly. A route that is
+the ordinary one is not taken for Tailscale, since a carrier network can hand out `100.64/10`.
 
 **The first phone client is a page the relay serves** (`relay/phone/`, Preact, built by
 `phone/build.mjs` into `relay/public/` under a 60 KB budget, served at `/pair` with a content

@@ -6,6 +6,12 @@
 
 /** What a phone needs to reach one computer. */
 export interface Pairing {
+  /**
+   * Paired on the computer's own network (Wi-Fi or Tailscale): the page was served by the
+   * computer itself and talks straight to it. There is then no relay, no rendezvous id and no
+   * key to pin, and `r` and `k` are empty.
+   */
+  direct?: boolean;
   /** The computer's rendezvous id on the relay. */
   r: string;
   /** The pin: SHA-256 of the computer's long-term key. Checked on every session. */
@@ -22,6 +28,9 @@ export interface Pairing {
 }
 
 const VERSION = "2";
+/** A link to the page on the computer itself: its code is six digits, typed or scanned. */
+const DIRECT = "1";
+const CODE = /^[0-9]{6}$/;
 const RENDEZVOUS = /^[A-Za-z0-9_-]{22}$/;
 const PIN = /^[A-Za-z0-9_-]{43}$/;
 const SECRET = /^[0-9a-f]{32}$/;
@@ -32,6 +41,9 @@ const NAME = 40;
 /** The pairing a link's fragment describes; nothing for a fragment that is not a whole link. */
 export function parse(fragment: string): Pairing | undefined {
   const fields = new URLSearchParams(fragment.replace(/^#/, ""));
+  const code = fields.get("c") ?? "";
+  const named = fields.get("n")?.trim().slice(0, NAME) || "your computer";
+  if (fields.get("v") === DIRECT) return CODE.test(code) ? { direct: true, r: "", k: "", secret: code, name: named } : undefined;
   const [r, k, secret] = [fields.get("r") ?? "", fields.get("k") ?? "", fields.get("s") ?? ""];
   if (fields.get("v") !== VERSION || !RENDEZVOUS.test(r) || !PIN.test(k) || !SECRET.test(secret)) return undefined;
   return { r, k, secret, name: fields.get("n")?.trim().slice(0, NAME) || "your computer" };
@@ -44,7 +56,7 @@ export const looksLikeLink = (fragment: string) => /[#&]v=/.test(fragment);
 export function load(storage: Storage): Pairing | undefined {
   try {
     const saved = JSON.parse(storage.getItem(KEY) ?? "null") as Pairing | null;
-    return saved && RENDEZVOUS.test(saved.r) && PIN.test(saved.k) ? saved : undefined;
+    return saved && (saved.direct || (RENDEZVOUS.test(saved.r) && PIN.test(saved.k))) ? saved : undefined;
   } catch {
     return undefined;
   }
@@ -78,6 +90,9 @@ export function choose(stored: Pairing | undefined, fragment: string): Start {
   if (!looksLikeLink(fragment)) return { pairing: stored };
   const linked = parse(fragment);
   if (!linked) return { pairing: stored ?? "bad" };
+  // A link to the computer's own page can only pair with the computer serving this page, and
+  // what is kept belongs to this address alone: there is nobody else it could point at.
+  if (linked.direct) return { pairing: linked };
   if (!stored?.confirmed) return { pairing: linked };
   return linked.r === stored.r ? { pairing: stored } : { pairing: stored, instead: linked };
 }

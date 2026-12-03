@@ -79,6 +79,9 @@ jobs:
       # Signs the updater archive; the public half is in tauri.conf.json.
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # The relay "4G" dials: compiled into the app and into the daemon it ships, which dials
+      # this one and no other. Not a secret: it is the address a pairing link shows.
+      KEEL_RELAY_URL: wss://oya-factory-relay.mk-c73.workers.dev
       # Reporting keys, compiled into the shell (telemetry.rs). Unset means that SDK stays off.
       KEEL_SENTRY_DSN: ${{ secrets.KEEL_SENTRY_DSN }}
       KEEL_POSTHOG_KEY: ${{ secrets.KEEL_POSTHOG_KEY }}
@@ -191,6 +194,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     env:
+      # The relay "4G" dials: compiled into the app and into the daemon it ships, which dials
+      # this one and no other. Not a secret: it is the address a pairing link shows.
+      KEEL_RELAY_URL: wss://oya-factory-relay.mk-c73.workers.dev
       # Reporting keys, compiled into the shell (telemetry.rs). Unset means that SDK stays off.
       KEEL_SENTRY_DSN: ${{ secrets.KEEL_SENTRY_DSN }}
       KEEL_POSTHOG_KEY: ${{ secrets.KEEL_POSTHOG_KEY }}
@@ -278,6 +284,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     env:
+      # The relay "4G" dials: compiled into the app and into the daemon it ships, which dials
+      # this one and no other. Not a secret: it is the address a pairing link shows.
+      KEEL_RELAY_URL: wss://oya-factory-relay.mk-c73.workers.dev
       # Reporting keys, compiled into the shell (telemetry.rs). Unset means that SDK stays off.
       KEEL_SENTRY_DSN: ${{ secrets.KEEL_SENTRY_DSN }}
       KEEL_POSTHOG_KEY: ${{ secrets.KEEL_POSTHOG_KEY }}
