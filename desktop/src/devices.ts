@@ -141,28 +141,48 @@ export function statusLine(view: GatewayView): string | undefined {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Follows the gateway for as long as the section is on screen: one held request, not a poll. */
+/** How often, and how many times, the section looks for the gateway again after losing it. An
+ *  update stops the gateway and the app starts it again, and the app restarts one that died
+ *  (`gateway.rs`, `LOOK`); either is seconds, and neither is worth an error on screen. */
+const RECONNECT_MS = 1000;
+const RECONNECTS = 15;
+
+/** Run `work` until it ends without throwing or `keep()` turns false, waiting between tries. A
+ *  try that got somewhere (`progressed`) earns a fresh set of retries; the last failure is thrown. */
+export async function persisting(work: (progressed: () => void) => Promise<void>, keep: () => boolean, tries = RECONNECTS, wait = RECONNECT_MS): Promise<void> {
+  for (let left = tries; ; left--) {
+    try {
+      return await work(() => (left = tries + 1));
+    } catch (e) {
+      if (!keep() || left <= 1) throw e;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (!keep()) return;
+    }
+  }
+}
+
+/** Follows the gateway for as long as the section is on screen: one held request, not a poll.
+ *  Losing it reads as "Checking…" while it comes back, and as an error only if it does not. */
 function useGateway(attempt: number) {
   const [ep, setEp] = useState<Endpoint>();
   const [view, setView] = useState<GatewayView>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     let live = true;
-    void (async () => {
-      try {
-        const endpoint = await invoke<Endpoint>("gateway");
-        if (!live) return;
-        setEp(endpoint);
-        let next = await get<GatewayView>(endpoint, "/api/gateway");
-        while (live) {
-          setView(next);
-          setError(undefined);
-          next = await get<GatewayView>(endpoint, "/api/gateway", { after: next.version });
-        }
-      } catch (e) {
-        if (live) setError(message(e));
+    const follow = async (progressed: () => void) => {
+      // Asked each time: a gateway started again has a new port and a new token.
+      const endpoint = await invoke<Endpoint>("gateway").catch((e) => { setView(undefined); throw e; });
+      if (!live) return;
+      setEp(endpoint);
+      let next = await get<GatewayView>(endpoint, "/api/gateway").catch((e) => { setView(undefined); throw e; });
+      progressed();
+      while (live) {
+        setView(next);
+        setError(undefined);
+        next = await get<GatewayView>(endpoint, "/api/gateway", { after: next.version }).catch((e) => { setView(undefined); throw e; });
       }
-    })();
+    };
+    void persisting(follow, () => live).catch((e) => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [attempt]);
   return { ep, view, setView, error };
