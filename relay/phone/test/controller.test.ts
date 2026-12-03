@@ -1,7 +1,8 @@
 // The page's behaviour end to end against a pretend computer: pairing and its confirmation,
 // a removed phone, a lane's turn, sending, and the cards that hold a turn.
 import { afterEach, expect, test } from "vitest";
-import { closedBecause, start, type Controller, type LaneInfo } from "../src/controller";
+import { closedBecause, laneState, start, waiting, type Controller, type LaneInfo, type Open, type Project } from "../src/controller";
+import { EMPTY, type Pending } from "../src/fold";
 import type { Pairing } from "../src/link";
 import { desk, type Asked, type Desk, type Reply } from "./desk";
 
@@ -223,4 +224,25 @@ test("with no pairing the page says how to get one, and a broken link says so", 
   const seams = { dial: () => { throw new Error("dialled"); }, keep: () => undefined, deviceName: "Phone" };
   expect(start(undefined, seams).store.get().pair.kind).toBe("none");
   expect(start("bad", seams).store.get().pair.kind).toBe("bad");
+});
+
+const card = (id: string): Pending => ({ id, lane: "lane-1", tool: "Bash", command: "ls", input: null, session_id: "s-1" });
+const opened = (change: Partial<Open> = {}, view: Partial<Open["view"]> = {}): Open => ({ project: "p1", lane: "lane-1", view: { ...EMPTY, ...view }, cards: [], sending: false, ...change });
+const PROJECT: Project = { id: "p1", name: "storefront", lanes: [LANE], needs: [] };
+
+test("a card waiting beats a lane working, on every screen", () => {
+  expect(laneState({ ...PROJECT, needs: ["lane-1"] }, { ...LANE, running: true })).toBe("needs");
+  expect(laneState(PROJECT, { ...LANE, running: true })).toBe("working");
+  expect(laneState(PROJECT, LANE)).toBe("idle");
+  expect(laneState(PROJECT, LANE, opened({ cards: [card("c1")] }, { running: true }))).toBe("needs");
+  expect(laneState(PROJECT, LANE, opened({}, { running: true }))).toBe("working");
+});
+
+test("the open lane reads its own cards, not the polled list", () => {
+  // Answered on this phone a moment ago: the list still names the lane until the next poll.
+  expect(laneState({ ...PROJECT, needs: ["lane-1"] }, LANE, opened())).toBe("idle");
+});
+
+test("a card asked both ways is waiting once", () => {
+  expect(waiting(opened({ cards: [card("c1")] }, { asked: [card("c1"), card("c2")] })).map((c) => c.id)).toEqual(["c1", "c2"]);
 });

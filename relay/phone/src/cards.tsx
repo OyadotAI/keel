@@ -1,12 +1,16 @@
 // The cards that hold a turn until the person answers: a permission, a question, or one the
 // phone cannot answer and says so.
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import type { Pending } from "./fold";
+import { Icon } from "./icons";
 import { Clipped } from "./turn";
 
 /** How many lines of a command are drawn before "Show all". */
 const COMMAND_LINES = 6;
 const QUESTION = "AskUserQuestion";
+/** The choices that say no, drawn red; every other choice allows something, whatever its wording. */
+const REFUSALS = new Set(["deny", "decline", "cancel", "abort"]);
 /** Cards whose answer needs something only the computer's window draws. */
 const COMPUTER_ONLY = new Set(["ExitPlanMode", "BrowserChoice"]);
 
@@ -34,7 +38,7 @@ export function computerOnly(card: Pending): boolean {
 
 type Answer = (card: Pending, choice: unknown) => Promise<void>;
 
-function Questions({ card, answer }: { card: Pending; answer: Answer }) {
+function Questions({ card, answer, head }: { card: Pending; answer: Answer; head: ComponentChildren }) {
   const asked = questions(card);
   const [picked, setPicked] = useState<Record<number, string[]>>({});
   const [busy, setBusy] = useState(false);
@@ -53,8 +57,9 @@ function Questions({ card, answer }: { card: Pending; answer: Answer }) {
   };
   const whole = asked.every((_, i) => picked[i]?.length);
   return (
-    <>
-      {asked.map((q, i) => (
+    <Body
+      head={head}
+      main={asked.map((q, i) => (
         <fieldset key={i} disabled={busy}>
           <legend>{q.question}</legend>
           {q.options?.map((option) => (
@@ -62,12 +67,12 @@ function Questions({ card, answer }: { card: Pending; answer: Answer }) {
           ))}
         </fieldset>
       ))}
-      {(asked.length > 1 || asked[0]?.multiSelect) && <button class="wide primary" disabled={!whole || busy} onClick={() => void send(picked)}>Send answer</button>}
-    </>
+      actions={(asked.length > 1 || asked[0]?.multiSelect) && [<button key="send" class="wide primary" disabled={!whole || busy} onClick={() => void send(picked)}>Send answer</button>]}
+    />
   );
 }
 
-function Permission({ card, answer }: { card: Pending; answer: Answer }) {
+function Permission({ card, answer, head }: { card: Pending; answer: Answer; head: ComponentChildren }) {
   const [busy, setBusy] = useState(false);
   const input = card.input ?? {};
   const command = card.command || (typeof input.command === "string" ? input.command : "");
@@ -78,15 +83,16 @@ function Permission({ card, answer }: { card: Pending; answer: Answer }) {
     setBusy(false);
   };
   return (
-    <>
-      {card.reason && <p class="dim small">{card.reason}</p>}
-      {command && <Clipped text={`$ ${command}`} lines={COMMAND_LINES} />}
-      <div class="stack">
-        {choices.map((choice, i) => (
-          <button key={i} class={`wide${i === 0 ? " primary" : ""}`} disabled={busy} onClick={() => void choose(choice.value)}>{choice.label}</button>
-        ))}
-      </div>
-    </>
+    <Body
+      head={head}
+      main={<>
+        {card.reason && <p class="dim small">{card.reason}</p>}
+        {command && <Clipped text={`$ ${command}`} lines={COMMAND_LINES} />}
+      </>}
+      actions={choices.map((choice, i) => (
+        <button key={i} class={`wide${i === 0 ? " primary" : REFUSALS.has(String(choice.value)) ? " danger" : ""}`} disabled={busy} onClick={() => void choose(choice.value)}>{choice.label}</button>
+      ))}
+    />
   );
 }
 
@@ -96,12 +102,37 @@ function title(card: Pending): string {
   return card.tool === "Bash" || card.command ? "The agent wants to run a command" : `The agent wants to use ${card.tool}`;
 }
 
+/** A card's words scroll; its buttons stay pinned under them, two side by side, more stacked. */
+function Body({ head, main, actions }: { head: ComponentChildren; main: ComponentChildren; actions?: ComponentChildren[] | false }) {
+  const count = actions ? actions.length : 0;
+  return (
+    <>
+      <div class="card-body">{head}{main}</div>
+      {count > 0 && <div class={`card-actions${count === 2 ? " pair2" : ""}`}>{actions}</div>}
+    </>
+  );
+}
+
 export function Card({ card, answer }: { card: Pending; answer: Answer }) {
   const question = card.tool === QUESTION || card.kind === "question";
+  const head = (
+    <div class="card-head">
+      <span class="tile"><Icon name="alert" size={18} /></span>
+      <div>
+        <p>Needs you</p>
+        <h2 id={`card-${card.id}`} tabIndex={-1}>{title(card)}</h2>
+      </div>
+    </div>
+  );
   return (
     <section class="card" aria-labelledby={`card-${card.id}`}>
-      <h2 id={`card-${card.id}`} tabIndex={-1}>{title(card)}</h2>
-      {computerOnly(card) ? <p class="dim">Answer this on the computer.</p> : question ? <Questions card={card} answer={answer} /> : <Permission card={card} answer={answer} />}
+      {computerOnly(card) ? (
+        <Body head={head} main={<p class="dim">Answer this on the computer.</p>} />
+      ) : question ? (
+        <Questions card={card} answer={answer} head={head} />
+      ) : (
+        <Permission card={card} answer={answer} head={head} />
+      )}
     </section>
   );
 }

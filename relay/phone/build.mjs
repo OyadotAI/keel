@@ -45,6 +45,9 @@ writeFileSync(join(out, app ? "index.html" : "pair.html"), page);
 
 const strays = Object.keys(result.metafile.inputs).filter((input) => input.startsWith("../") && !SHARED.some((allowed) => allowed.test(input)));
 if (strays.length) throw new Error(`The phone page may not be built from: ${strays.join(", ")}`);
+// The browser page runs where there is no app around it: a native import builds and then fails.
+const native = app ? [] : Object.keys(result.metafile.inputs).filter((input) => input.includes("@tauri-apps"));
+if (native.length) throw new Error(`The browser page may not import the app's native code: ${native.join(", ")}`);
 const weight = outputs.filter((file) => /\.(js|css)$/.test(file)).reduce((sum, file) => sum + gzipSync(readFileSync(join(here, "..", file))).length, 0);
 if (weight > BUDGET) throw new Error(`The phone page is ${weight} bytes gzipped; its budget is ${BUDGET}.`);
 console.log(`phone page: ${(weight / 1024).toFixed(1)} KB gzipped of ${BUDGET / 1024}`);

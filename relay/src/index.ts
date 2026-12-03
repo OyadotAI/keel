@@ -74,7 +74,12 @@ export default {
 async function push(request: Request, env: Env, id: string): Promise<Response> {
   const secret = request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
   if (!(await owns(secret, id))) return new Response("Not this computer's id.", { status: 403 });
-  if (env.PUSHES && !(await env.PUSHES.limit({ key: id })).success) return new Response("Too many notices.", { status: 429 });
+  // Limited by the address it came from as well as the id: an id costs nothing to make, so a
+  // limit on it alone would let one sender spread its notices over as many ids as it liked.
+  const from = request.headers.get("cf-connecting-ip") ?? "unknown";
+  for (const key of [id, `ip:${from}`]) {
+    if (env.PUSHES && !(await env.PUSHES.limit({ key })).success) return new Response("Too many notices.", { status: 429 });
+  }
   const notice = readNotice(await request.json().catch(() => undefined));
   if (!notice) return new Response("Not a notice.", { status: 400 });
   return Response.json({ dead: await deliver(env, notice) });

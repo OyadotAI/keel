@@ -85,6 +85,20 @@ export function closedBecause(lane: LaneInfo): string | undefined {
   return undefined;
 }
 
+/** The cards holding the open lane: the hook's and the agent's own questions, once each. */
+export function waiting(open: Open): Pending[] {
+  return [...open.cards, ...open.view.asked.filter((asked) => !open.cards.some((card) => card.id === asked.id))];
+}
+
+/** What a lane is doing, in the one word the home row, the header and the composer all use.
+ *  The open lane reads its own cards, which clear the moment one is answered; the polled
+ *  `needs` would say "Needs you" for up to a poll after that. */
+export function laneState(project: Project | undefined, lane: LaneInfo | undefined, open?: Open): "needs" | "working" | "idle" {
+  if (open) return waiting(open).length ? "needs" : open.view.running ? "working" : "idle";
+  if (lane && project?.needs.includes(lane.id)) return "needs";
+  return lane?.running ? "working" : "idle";
+}
+
 interface Seams {
   /** Open a socket to rendezvous `r` on the relay. */
   dial(r: string): Socket;

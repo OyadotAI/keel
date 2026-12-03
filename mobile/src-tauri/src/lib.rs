@@ -17,6 +17,16 @@ fn debug_link() -> Option<String> {
     args.iter().position(|a| a == "--pair").and_then(|i| args.get(i + 1).cloned())
 }
 
+/// In a development build, a lane to open once paired (`--open <lane id>`), for screenshots.
+#[tauri::command]
+fn debug_open() -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().position(|a| a == "--open").and_then(|i| args.get(i + 1).cloned())
+}
+
 /// In a development build, a line from the page into the system log, for a script to read.
 #[tauri::command]
 fn debug_log(text: String) {
@@ -40,6 +50,7 @@ pub fn run() {
             direct::direct_request,
             direct::direct_cancel,
             debug_link,
+            debug_open,
             debug_log,
         ])
         .run(tauri::generate_context!())

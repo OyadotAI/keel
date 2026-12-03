@@ -1,4 +1,5 @@
 // The first screen: pairing this phone with a computer, and every way that can stand.
+import { AppTile, Spinner } from "./icons";
 import type { Controller, Pair, State } from "./controller";
 import { spaced, STOPPED, type Notice } from "./words";
 
@@ -27,18 +28,21 @@ export function PairScreen({ state, app }: { state: State; app: Controller }) {
   const urgent = pair.kind === "revoked" || (stopped && status.why === "impostor");
   return (
     <main class="pair">
-      <p class="brand">Oya Factory</p>
+      <AppTile />
       {notice ? (
-        <div role={urgent ? "alert" : "status"}>
+        <div class="pair-body" role={urgent ? "alert" : "status"}>
           <h1 tabIndex={-1}>{notice.title}</h1>
           {"code" in pair && pair.code && !stopped && <Code code={pair.code} />}
           <p class="dim">{notice.body}</p>
         </div>
       ) : (
-        <p role="status">Connecting to {name}…</p>
+        <p class="pair-body connecting" role="status"><Spinner />Connecting to {name}…</p>
       )}
-      {stopped && status.why !== "impostor" && <button class="primary" onClick={app.retry}>Try again</button>}
-      {stopped && status.why === "impostor" && <button onClick={app.forget}>Forget this computer</button>}
+      {stopped && (
+        <div class="pair-actions">
+          {status.why === "impostor" ? <button class="wide" onClick={app.forget}>Forget this computer</button> : <button class="wide primary" onClick={app.retry}>Try again</button>}
+        </div>
+      )}
     </main>
   );
 }

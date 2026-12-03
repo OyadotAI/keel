@@ -1,6 +1,7 @@
 // The phone app's entry (`mobile/`): the same screens as the browser page, a pairing that comes
 // from the camera or the clipboard rather than the address bar, Wi-Fi and Tailscale through the
 // app's native code (`native.ts`), and 4G through the relay the link named.
+import { AppTile, Icon, Spinner } from "./icons";
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { start, type Controller } from "./controller";
@@ -26,9 +27,10 @@ async function begin(pairing: Pairing): Promise<Controller> {
 
 /** What the first screen says, by what just happened. */
 const SAID = {
-  start: { title: "Pair this phone from your computer.", body: "In Oya Factory on your computer, choose Pair a phone.", alert: false },
+  start: { title: "Pair this phone with your computer", body: "", alert: false },
   notOurs: { title: "This isn’t an Oya Factory code.", body: "Scan the one under Pair a phone on your computer.", alert: true },
   notALink: { title: "The copied text isn’t a pairing link.", body: "On your computer, choose Pair a phone, then Copy link.", alert: true },
+  failed: { title: "Couldn’t reach your computer.", body: "Check that this phone is on the same network, or scan a new code.", alert: true },
   noCamera: { title: "Camera access is off.", body: "Turn on Camera for Oya Factory in Settings, or choose Copy link on your computer and paste it here.", alert: true },
 } as const;
 
@@ -40,70 +42,113 @@ async function camera(): Promise<boolean> {
 }
 
 /** Nothing paired yet: the person scans the code on the computer, or pastes its link. */
-function Unpaired({ use }: { use(pairing: Pairing): void }) {
-  const [said, setSaid] = useState<keyof typeof SAID>("start");
+function Unpaired({ use, said: first = "start" }: { use(pairing: Pairing): void; said?: keyof typeof SAID }) {
+  const [said, setSaid] = useState<keyof typeof SAID>(first);
+  const [scanning, setScanning] = useState(false);
   const scanCode = async () => {
-    if (!(await camera().catch(() => false))) return setSaid("noCamera");
-    const scanned = await scan({ windowed: false, formats: [Format.QRCode] }).catch(() => undefined);
-    if (!scanned) return;
-    const pairing = parseLink(scanned.content);
-    if (pairing) use(pairing);
-    else setSaid("notOurs");
+    setScanning(true);
+    try {
+      if (!(await camera().catch(() => false))) return setSaid("noCamera");
+      const scanned = await scan({ windowed: false, formats: [Format.QRCode] }).catch(() => undefined);
+      if (!scanned) return;
+      const pairing = parseLink(scanned.content);
+      if (pairing) use(pairing);
+      else setSaid("notOurs");
+    } finally {
+      setScanning(false);
+    }
   };
-  const paste = async () => {
-    const pairing = parseLink(await navigator.clipboard.readText().catch(() => ""));
+  // A field to paste into, not a clipboard read: iOS asks before a page reads the clipboard,
+  // and in the app's web view that read never answered. Pasting into a field needs no asking.
+  const [pasting, setPasting] = useState(false);
+  const typed = (text: string) => {
+    if (!text.trim()) return;
+    const pairing = parseLink(text);
     if (pairing) use(pairing);
     else setSaid("notALink");
   };
   const { title, body, alert } = SAID[said];
   return (
     <main class="pair">
-      <p class="brand">Oya Factory</p>
-      <div role={alert ? "alert" : "status"}>
+      <AppTile />
+      <div class="pair-body" role={alert ? "alert" : "status"}>
         <h1 tabIndex={-1}>{title}</h1>
-        <p class="dim">{body}</p>
+        {body && <p class="dim">{body}</p>}
+        {said === "start" && (
+          <ol class="steps">
+            <li><span class="badge"><Icon name="laptop" size={22} /></span><span><b>Open Oya Factory</b><span class="dim">On the computer your lanes run on.</span></span></li>
+            <li><span class="badge"><Icon name="link" size={22} /></span><span><b>Choose Pair a phone</b><span class="dim">It shows a code for this phone.</span></span></li>
+            <li><span class="badge"><Icon name="scan" size={22} /></span><span><b>Scan the code</b><span class="dim">Then confirm on the computer.</span></span></li>
+          </ol>
+        )}
       </div>
-      <div class="stack">
+      <div class="pair-actions">
         {said === "noCamera" ? (
           <button class="wide primary" onClick={() => void openAppSettings()}>Open Settings</button>
         ) : (
-          <button class="wide primary" onClick={() => void scanCode()}>Scan code</button>
+          <button class="wide primary" disabled={scanning} onClick={() => void scanCode()}>{scanning ? "Opening Camera…" : <><Icon name="scan" size={20} />Scan Code</>}</button>
         )}
-        <button class="wide" onClick={() => void paste()}>Paste link</button>
+        {pasting ? (
+          <>
+            <input
+              class="field"
+              aria-label="Pairing link"
+              placeholder="Paste the link here"
+              autoFocus
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellcheck={false}
+              onInput={(e) => typed((e.target as HTMLInputElement).value)}
+            />
+            <button class="link" onClick={() => setPasting(false)}>Cancel</button>
+          </>
+        ) : (
+          <button class="link" onClick={() => setPasting(true)}>Paste a Link Instead</button>
+        )}
       </div>
+    </main>
+  );
+}
+
+/** Between a scan and the first screen: never blank, and never for good. */
+function Connecting() {
+  return (
+    <main class="pair">
+      <AppTile />
+      <p class="pair-body connecting" role="status"><Spinner />Connecting to your computer…</p>
     </main>
   );
 }
 
 const ASKED = "oya-factory.notifications-asked";
 
-/** Asked once, after the first confirmed pairing: whether to be told when a lane needs you. */
+/** Asked once on the home screen, as a line rather than a sheet: whether to be told when a lane
+ *  needs you. "denied" is the phone's own setting saying no, which only Settings can change. */
 function Notifications({ app }: { app: Controller }) {
   const paired = useStore(app.store, (s) => s.pair.kind === "paired");
-  const [asked, setAsked] = useState(() => localStorage.getItem(ASKED) !== null);
-  const [off, setOff] = useState(() => localStorage.getItem(ASKED) === "off");
-  const answer = (on: boolean) => {
-    localStorage.setItem(ASKED, on ? "on" : "off");
-    setAsked(true);
-    setOff(!on);
-    if (!on) return;
+  const [now, setNow] = useState(() => localStorage.getItem(ASKED));
+  const keep = (value: string) => (localStorage.setItem(ASKED, value), setNow(value));
+  const turnOn = () => {
+    keep("on");
     void invoke<{ platform: string; token: string; sandbox: boolean }>("plugin:oya|register")
       .then((push) => app.notifyAt(push))
-      .catch(() => (localStorage.setItem(ASKED, "off"), setOff(true)));
+      .catch(() => keep("denied"));
   };
   if (!paired) return null;
-  if (!asked)
+  if (now === null)
     return (
-      <section class="card" aria-labelledby="notify-title">
-        <h2 id="notify-title" tabIndex={-1}>Get a notification when a lane needs you.</h2>
-        <p class="dim">Oya Factory notifies you when a lane is waiting for an answer and when a turn ends. Notifications carry no prompt or file.</p>
-        <div class="stack">
-          <button class="wide primary" onClick={() => answer(true)}>Turn on notifications</button>
-          <button class="wide" onClick={() => answer(false)}>Not now</button>
-        </div>
-      </section>
+      <div class="notice">
+        <span class="tile"><Icon name="bell" size={18} /></span>
+        <p class="notice-text"><b>Notifications</b><span>Know when a lane needs you.</span></p>
+        <button class="on" onClick={turnOn}>Turn On</button>
+        <button class="x" aria-label="Dismiss" onClick={() => keep("off")}><Icon name="close" size={14} /></button>
+      </div>
     );
-  return off ? <p class="foot dim">Notifications are off. <button class="link" onClick={() => answer(true)}>Turn on</button></p> : null;
+  // Off is never for good: dismissed or refused, the way back stays one tap away.
+  if (now === "denied")
+    return <p class="denied">Notifications are off in Settings. <button class="link" onClick={() => void openAppSettings()}>Open Settings</button> <button class="link" onClick={turnOn}>Try Again</button></p>;
+  if (now === "off") return <p class="denied">Notifications are off. <button class="link" onClick={turnOn}>Turn On</button></p>;
+  return null;
 }
 
 /** A tapped notification opens its lane. */
@@ -114,18 +159,25 @@ function openFromNotifications() {
 }
 
 let probed = false;
+let opening = false;
 
 function AppRoot() {
   const [kept] = useState(() => load(localStorage));
   const [app, setApp] = useState<Controller>();
   const [instead, setInstead] = useState<Pairing>();
   const [starting, setStarting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const go = (pairing: Pairing) => {
+    setStarting(true);
+    setFailed(false);
+    // A computer that cannot be reached goes back to the first screen and says so.
+    void begin(pairing).then(setApp, () => (setStarting(false), setFailed(true)));
+  };
   const use = (pairing: Pairing) => {
     if (kept?.confirmed && pairing.r !== kept.r && !(pairing.direct && kept.direct && pairing.address === kept.address)) return setInstead(pairing);
-    setStarting(true);
-    void begin(pairing).then(setApp);
+    go(pairing);
   };
-  if (!app && !starting && kept) use(kept);
+  if (!app && !starting && !failed && kept) use(kept);
   // A development build may be handed a link at launch, and says what this webview offers.
   if (!app && !starting && !kept && !probed) {
     probed = true;
@@ -135,15 +187,22 @@ function AppRoot() {
       if (pairing) use(pairing);
     }).catch(() => undefined);
   }
-  if (instead && kept) return <Replace from={kept} to={instead} choose={(pairing) => (setInstead(undefined), setStarting(true), void begin(pairing).then(setApp))} />;
-  if (app)
-    return (
-      <>
-        <App app={app} />
-        <Notifications app={app} />
-      </>
-    );
-  return starting ? null : <Unpaired use={use} />;
+  if (instead && kept) return <Replace from={kept} to={instead} choose={(pairing) => (setInstead(undefined), go(pairing))} />;
+  if (app && !opening) {
+    opening = true;
+    // A development build may be told a lane to open once the computer has listed it.
+    void invoke<string | null>("debug_open").then((lane) => {
+      if (!lane) return;
+      const stop = app.store.subscribe(() => {
+        const project = app.store.get().projects?.find((p) => p.lanes.some((l) => l.id === lane));
+        if (!project) return;
+        stop();
+        location.hash = `#lane/${project.id}/${encodeURIComponent(lane)}`;
+      });
+    }).catch(() => undefined);
+  }
+  if (app) return <App app={app} homeNotice={<Notifications app={app} />} />;
+  return starting ? <Connecting /> : <Unpaired use={use} said={failed ? "failed" : "start"} />;
 }
 
 openFromNotifications();

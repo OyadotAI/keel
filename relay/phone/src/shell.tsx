@@ -2,6 +2,8 @@
 // routing by the address's fragment, and the question asked before a link replaces a pairing.
 // Each entry (`main.tsx` for the browser, `app.tsx` for the app) says only how it reaches the
 // computer and where a pairing comes from.
+import { AppTile } from "./icons";
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { HOME_POLL_MS, type Controller, type State } from "./controller";
 import { HomeScreen } from "./home";
@@ -54,7 +56,10 @@ function Banner({ state, app }: { state: State; app: Controller }) {
   );
 }
 
-export function App({ app }: { app: Controller }) {
+/** `homeNotice` is what only one entry has to say on the home screen (the app's notifications
+ *  line). It comes in as a prop so this file, which the browser page builds too, imports
+ *  nothing native. */
+export function App({ app, homeNotice }: { app: Controller; homeNotice?: ComponentChildren }) {
   const state = useStore(app.store, (s) => s);
   const paired = state.pair.kind === "paired";
   useEffect(() => {
@@ -82,7 +87,7 @@ export function App({ app }: { app: Controller }) {
   return (
     <>
       <Banner state={state} app={app} />
-      {state.open ? <LaneScreen state={state} app={app} /> : <HomeScreen state={state} />}
+      {state.open ? <LaneScreen state={state} app={app} /> : <HomeScreen state={state} notice={homeNotice} />}
     </>
   );
 }
@@ -92,10 +97,12 @@ export function App({ app }: { app: Controller }) {
 export function Replace({ from, to, choose }: { from: Pairing; to: Pairing; choose(pairing: Pairing): void }) {
   return (
     <main class="pair">
-      <p class="brand">Oya Factory</p>
-      <h1 tabIndex={-1}>This phone is already paired with {from.name}.</h1>
-      <p class="dim">This link pairs it with a different computer{to.name === from.name ? " that uses the same name" : `, called ${to.name}`}. Only do that if you just scanned the code on a computer of yours.</p>
-      <div class="stack">
+      <AppTile />
+      <div class="pair-body">
+        <h1 tabIndex={-1}>This phone is already paired with {from.name}.</h1>
+        <p class="dim">This link pairs it with a different computer{to.name === from.name ? " that uses the same name" : `, called ${to.name}`}. Only do that if you just scanned the code on a computer of yours.</p>
+      </div>
+      <div class="pair-actions">
         <button class="wide primary" onClick={() => choose(from)}>Keep {from.name}</button>
         <button class="wide" onClick={() => choose(to)}>Pair with the other computer</button>
       </div>

@@ -1,7 +1,9 @@
 // The third screen: one lane's turns, the cards holding it, and the composer.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Card } from "./cards";
-import type { Controller, Open, State } from "./controller";
+import { laneState, waiting, type Controller, type Open, type State } from "./controller";
+import { STATE_WORD } from "./home";
+import { Icon, Spinner } from "./icons";
 import { TurnView } from "./turn";
 
 /** Turns drawn at first; the rest are behind "Show earlier". */
@@ -26,10 +28,23 @@ const writeDraft = (lane: string, text: string) => {
   }
 };
 
+/** What the empty field says, by the lane's state and the connection's. It names no agent:
+ *  whether words can join a running turn is the computer's to say, and it says so if not. */
+function placeholder(state: ReturnType<typeof laneState>, online: boolean): string {
+  if (!online) return "Reconnecting…";
+  return state === "needs" ? "Answer the card above" : "Message";
+}
+
+/** The round button: Send when there are words, Stop when a turn runs and there are none. */
+function Go({ text, running, open, online, send, stop }: { text: string; running: boolean; open: Open; online: boolean; send(): void; stop(): void }) {
+  if (open.sending) return <button class="go send" disabled aria-label="Sending"><Spinner size={18} /></button>;
+  if (running && !text.trim()) return <button class="go stop" aria-label="Stop" disabled={!online} onClick={stop}><Icon name="stop" size={18} /></button>;
+  return <button class="go send" aria-label="Send" disabled={!online || !text.trim()} onClick={send}><Icon name="up" size={18} /></button>;
+}
+
 function Composer({ open, app, online }: { open: Open; app: Controller; online: boolean }) {
   const [text, setText] = useState(() => readDraft(open.lane));
   const box = useRef<HTMLTextAreaElement>(null);
-  const waiting = open.cards.length + open.view.asked.length > 0;
   const write = (next: string) => {
     setText(next);
     writeDraft(open.lane, next);
@@ -39,38 +54,63 @@ function Composer({ open, app, online }: { open: Open; app: Controller; online: 
     if (await app.send(text)) write("");
     box.current?.focus();
   };
-  const status = open.sending ? "Sending…" : waiting ? "Waiting for your response" : open.view.running ? "Working…" : "";
   return (
     <footer class="composer">
-      <p class="status dim" role="status">{status}</p>
       {open.failed && <p class="failure" role="alert">{open.failed}</p>}
       {open.view.error && !open.view.running && <p class="failure" role="alert">{open.view.error}</p>}
-      <div class="compose-row">
-        <textarea ref={box} aria-label="Message" placeholder="Message" rows={1} value={text} disabled={!online || open.sending} onInput={(e) => write((e.target as HTMLTextAreaElement).value)} />
-        {open.view.running && <button onClick={() => void app.stop()} disabled={!online}>Stop</button>}
-        <button class={waiting ? "" : "primary"} disabled={!online || open.sending || !text.trim()} onClick={() => void send()}>Send</button>
+      <p class="sr" role="status">{open.sending ? "Sending…" : ""}</p>
+      <div class="compose">
+        <textarea
+          ref={box}
+          aria-label="Message"
+          placeholder={placeholder(laneState(undefined, undefined, open), online)}
+          rows={1}
+          value={text}
+          disabled={!online || open.sending}
+          onInput={(e) => write((e.target as HTMLTextAreaElement).value)}
+        />
+        <Go text={text} running={open.view.running} open={open} online={online} send={() => void send()} stop={() => void app.stop()} />
       </div>
     </footer>
   );
 }
 
-export function LaneScreen({ state, app }: { state: State; app: Controller }) {
-  const open = state.open!;
-  const [earlier, setEarlier] = useState(false);
-  const [behind, setBehind] = useState(false);
+/** The first card waiting, docked above the composer so its buttons are never under it. */
+function Dock({ open, app }: { open: Open; app: Controller }) {
+  const cards = waiting(open);
+  const first = cards[0];
+  useEffect(() => {
+    // A new card says so to a screen reader, but never takes the keyboard from someone typing.
+    if (!first || document.activeElement instanceof HTMLTextAreaElement) return;
+    document.getElementById(`card-${first.id}`)?.focus({ preventScroll: true });
+  }, [first?.id]);
+  if (!first) return null;
+  return (
+    <div class="dock">
+      <Card key={first.id} card={first} answer={app.answer} />
+      {cards.length > 1 && <p class="more">{cards.length - 1} more waiting</p>}
+    </div>
+  );
+}
+
+/** Follows the bottom only while the person is at the bottom, including when the dock, a
+ *  "Show all" or the growing field makes the turns shorter without a scroll. */
+function useFollow(deps: unknown[]) {
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
-  const info = state.projects?.find((p) => p.id === open.project)?.lanes.find((l) => l.id === open.lane);
-  const turns = open.view.conv.turns;
-  const shown = earlier ? turns : turns.slice(-RECENT_TURNS);
-  const cards = [...open.cards, ...open.view.asked.filter((asked) => !open.cards.some((c) => c.id === asked.id))];
-  // Follows the bottom only while the person is at the bottom.
+  const [behind, setBehind] = useState(false);
+  const pin = () => scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight);
+  useEffect(() => {
+    if (atBottom.current) pin();
+    else setBehind(true);
+  }, deps);
   useEffect(() => {
     const el = scroller.current;
-    if (!el) return;
-    if (atBottom.current) el.scrollTop = el.scrollHeight;
-    else setBehind(true);
-  }, [open.view, cards.length]);
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sized = new ResizeObserver(() => atBottom.current && pin());
+    sized.observe(el);
+    return () => sized.disconnect();
+  }, []);
   const scrolled = () => {
     const el = scroller.current!;
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM;
@@ -79,24 +119,40 @@ export function LaneScreen({ state, app }: { state: State; app: Controller }) {
   const toBottom = () => {
     atBottom.current = true;
     setBehind(false);
-    scroller.current!.scrollTop = scroller.current!.scrollHeight;
+    pin();
   };
+  return { scroller, scrolled, behind, toBottom };
+}
+
+export function LaneScreen({ state, app }: { state: State; app: Controller }) {
+  const open = state.open!;
+  const [earlier, setEarlier] = useState(false);
+  const info = state.projects?.find((p) => p.id === open.project)?.lanes.find((l) => l.id === open.lane);
+  const turns = open.view.conv.turns;
+  const shown = earlier ? turns : turns.slice(-RECENT_TURNS);
+  const cards = waiting(open);
+  const { scroller, scrolled, behind, toBottom } = useFollow([open.view, cards.length]);
+  const now = laneState(undefined, undefined, open);
   return (
     <main class="lane">
       <header class="bar">
-        <a class="back" href="#home" aria-label="Back to lanes">‹</a>
-        <h1 tabIndex={-1}>{info?.title || "Lane"}</h1>
-        <span class={`row-state${open.view.running ? " busy" : ""}`}>{open.view.running ? "Working" : "Idle"}</span>
+        <a class="back" href="#home" aria-label="Back to lanes"><Icon name="back" size={24} />Lanes</a>
+        <div class="bar-title">
+          <h1 tabIndex={-1}>{info?.title || "Lane"}</h1>
+          <p class={`status-word ${now}`}>{STATE_WORD[now]}</p>
+        </div>
       </header>
       <div class="turns" ref={scroller} onScroll={scrolled}>
-        {!open.view.loaded && <p class="dim pad" role="status">Reading this lane…</p>}
+        {!open.view.loaded && <p class="connecting pad" role="status"><Spinner />Reading this lane…</p>}
         {open.view.loaded && turns.length === 0 && <p class="dim pad">Nothing here yet. Send a message to start.</p>}
-        {!earlier && turns.length > RECENT_TURNS && <button class="link pad" onClick={() => setEarlier(true)}>Show earlier</button>}
+        {!earlier && turns.length > RECENT_TURNS && <button class="link" onClick={() => setEarlier(true)}>Show earlier</button>}
         {shown.map((turn) => <TurnView key={turn.id} turn={turn} />)}
-        {cards.map((card) => <Card key={card.id} card={card} answer={app.answer} />)}
       </div>
-      {behind && <button class="pill" onClick={toBottom}>New activity</button>}
-      <Composer key={open.lane} open={open} app={app} online={state.status.kind === "online"} />
+      <div class="lane-foot">
+        {behind && <button class="jump" onClick={toBottom}>New activity</button>}
+        <Dock open={open} app={app} />
+        <Composer key={open.lane} open={open} app={app} online={state.status.kind === "online"} />
+      </div>
     </main>
   );
 }
