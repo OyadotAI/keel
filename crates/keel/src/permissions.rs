@@ -445,7 +445,8 @@ const RUNS_ANYTHING: &[&str] = &["eval", "source", ".", "builtin"];
 /// allow `Bash(grep *)`" was refused as "not on this machine's PATH", the call was let through
 /// once, and the same card came back for the next `grep`.
 fn runnable(name: &str) -> bool {
-    if crate::approve::WRAPPERS.contains(&name) || RUNS_ANYTHING.contains(&name) {
+    let word = bare_name(name);
+    if crate::approve::WRAPPERS.contains(&word.as_str()) || RUNS_ANYTHING.contains(&word.as_str()) {
         return false;
     }
     if on_path(name) {
@@ -459,6 +460,23 @@ fn runnable(name: &str) -> bool {
     {
         false
     }
+}
+
+/// A program's name as the refusal lists spell it: `/usr/bin/env`, `ENV` and `env.exe` are all
+/// `env`. Compared on the spelling a rule was written with, `Bash(/usr/bin/env *)` walked past a
+/// list that refuses `env`.
+fn bare_name(name: &str) -> String {
+    let base = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(name)
+        .to_ascii_lowercase();
+    for ext in [".exe", ".cmd", ".bat", ".com"] {
+        if let Some(stem) = base.strip_suffix(ext) {
+            return stem.to_string();
+        }
+    }
+    base
 }
 
 /// Whether `name` is one of the programs installed with the shell at `shell`: Git for Windows
@@ -1340,7 +1358,19 @@ mod tests {
         assert!(!sane("Bash(PYEOF *)") && !sane("Bash(Payments *)"));
         // A word that runs whatever follows it is never a rule, on PATH or not.
         for word in [
-            "eval", "exec", "source", "command", "sudo", "env", "xargs", "builtin",
+            "eval",
+            "exec",
+            "source",
+            "command",
+            "sudo",
+            "env",
+            "xargs",
+            "builtin",
+            "/usr/bin/env",
+            "ENV",
+            "env.exe",
+            "C:\\Git\\usr\\bin\\Env.EXE",
+            "/usr/bin/sudo",
         ] {
             assert!(!sane(&format!("Bash({word} *)")), "{word}");
             assert!(
