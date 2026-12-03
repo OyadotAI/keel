@@ -430,25 +430,25 @@ fn sane(rule: &str) -> bool {
     !binary.is_empty() && runnable(binary)
 }
 
-/// What the shell runs without a file of that name on `PATH`. A fixed list, so the words a
-/// heredoc was shredded into (`Payments`, `PYEOF`) still fail: `cd` and `export` are no file on
-/// most Linux systems, and nowhere on Windows.
-const SHELL_BUILTINS: &[&str] = &[
-    "cd", "echo", "export", "pwd", "test", "[", "source", "type", "command", "set", "unset",
-    "read", "printf", "true", "false", "exit", "eval", "exec", "wait", "kill", "alias", "ulimit",
-    "umask",
-];
+/// Words that run whatever follows them. A rule for one is a rule for everything it can start,
+/// so none is ever stored — `approve::WRAPPERS` are stepped over when a rule is offered, and
+/// these are the ones a shell has no file for, which a PATH check alone would also refuse on
+/// most machines and accept on a Mac, where `/usr/bin/command` exists.
+const RUNS_ANYTHING: &[&str] = &["eval", "source", ".", "builtin"];
 
-/// Whether a command line starting with `name` can run where Keel runs command lines: a program
-/// on `PATH`, a shell builtin, or — on Windows — a program that ships with Git Bash.
+/// Whether a rule may name `name`: a program on `PATH` or — on Windows — one that ships with Git
+/// Bash, and never a word that runs other commands.
 ///
-/// The last is the one that cost a person twenty-six clicks in an hour. Commands run in Git Bash
-/// there (`path::posix_shell`), whose `ls`, `grep`, `cat` and `sed` live in `Git\usr\bin`, and
-/// Git's installer puts only `Git\cmd` on the Windows `PATH`. So "always allow `Bash(grep *)`"
-/// was refused as "not on this machine's PATH", the call was let through once, and the same card
-/// came back for the next `grep`.
+/// The Git Bash half is the one that cost a person twenty-six clicks in an hour. Commands run in
+/// Git Bash there (`path::posix_shell`), whose `ls`, `grep`, `cat` and `sed` live in
+/// `Git\usr\bin`, and Git's installer puts only `Git\cmd` on the Windows `PATH`. So "always
+/// allow `Bash(grep *)`" was refused as "not on this machine's PATH", the call was let through
+/// once, and the same card came back for the next `grep`.
 fn runnable(name: &str) -> bool {
-    if on_path(name) || SHELL_BUILTINS.contains(&name) {
+    if crate::approve::WRAPPERS.contains(&name) || RUNS_ANYTHING.contains(&name) {
+        return false;
+    }
+    if on_path(name) {
         return true;
     }
     #[cfg(windows)]
@@ -1323,7 +1323,7 @@ mod tests {
     /// On Windows a command runs in Git Bash, so what Git Bash ships is runnable although the
     /// Windows `PATH` does not list it; a word that is nowhere is still refused.
     #[test]
-    fn a_program_that_ships_with_the_shell_or_is_built_into_it_can_have_a_rule() {
+    fn a_program_that_ships_with_the_shell_can_have_a_rule_and_a_wrapper_never_can() {
         let git = tempfile::tempdir().unwrap();
         for dir in ["bin", "usr/bin", "mingw64/bin"] {
             std::fs::create_dir_all(git.path().join(dir)).unwrap();
@@ -1337,8 +1337,23 @@ mod tests {
             assert!(!beside_shell(&shell, "PYEOF"), "{shell:?}");
         }
         assert!(!beside_shell(std::path::Path::new("bash"), "grep"));
-        assert!(sane("Bash(cd *)") && sane("Bash(export *)"), "builtins");
         assert!(!sane("Bash(PYEOF *)") && !sane("Bash(Payments *)"));
+        // A word that runs whatever follows it is never a rule, on PATH or not.
+        for word in [
+            "eval", "exec", "source", "command", "sudo", "env", "xargs", "builtin",
+        ] {
+            assert!(!sane(&format!("Bash({word} *)")), "{word}");
+            assert!(
+                remember(
+                    Utf8Path::new("/nowhere"),
+                    &format!("Bash({word} *)"),
+                    "project",
+                    None
+                )
+                .is_err(),
+                "{word}"
+            );
+        }
     }
 
     #[test]
