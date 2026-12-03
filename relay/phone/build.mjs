@@ -23,7 +23,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const result = await build({
   absWorkingDir: join(here, ".."),
-  entryPoints: { app: "phone/src/main.tsx", style: "phone/src/app.css" },
+  entryPoints: { app: app ? "phone/src/app.tsx" : "phone/src/main.tsx", style: "phone/src/app.css" },
   bundle: true,
   minify: true,
   format: "esm",

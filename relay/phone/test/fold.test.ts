@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { EMPTY, fold, type LaneView } from "../src/fold";
-import { choose, load, looksLikeLink, parse, save } from "../src/link";
+import { choose, load, looksLikeLink, parse, parseLink, save } from "../src/link";
 
 const record = (seq: number, event: string, data: unknown) => ({ event: "record", data: JSON.stringify({ seq, event, data }) });
 const all = (events: { event: string; data: string }[], from: LaneView = EMPTY) => events.reduce(fold, from);
@@ -80,6 +80,18 @@ test("a link to the computer's own page carries six digits and pairs with that c
   const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) } as unknown as Storage;
   save(storage, kept);
   expect(load(storage)).toEqual(kept);
+});
+
+test("in the app a whole link says where the computer is, and only an Oya relay or this network will do", () => {
+  const code = "#v=1&c=482913&n=Studio%20Mac";
+  expect(parseLink(`http://192.168.1.4:7787/pair${code}`)).toMatchObject({ direct: true, address: "192.168.1.4:7787", secret: "482913" });
+  expect(parseLink(`http://100.104.63.45:7787/pair${code}`)?.address).toBe("100.104.63.45:7787");
+  for (const away of [`http://8.8.8.8:7787/pair${code}`, `http://evil.example:7787/pair${code}`, `https://192.168.1.4:7787/pair${code}`, `http://192.168.1.4:7787/other${code}`]) expect(parseLink(away), away).toBeUndefined();
+  const relayed = `#v=2&r=${"r".repeat(22)}&k=${"k".repeat(43)}&s=${"0f".repeat(16)}&n=Mac`;
+  expect(parseLink(`https://relay.oyabrowser.com/pair${relayed}`)).toMatchObject({ relay: "relay.oyabrowser.com", r: "r".repeat(22) });
+  expect(parseLink(`https://relay.example/pair${relayed}`)).toBeUndefined();
+  expect(parseLink(`http://relay.oyabrowser.com/pair${relayed}`)).toBeUndefined();
+  expect(parseLink("not a link")).toBeUndefined();
 });
 
 // Every agent's lane is drawn from the same ops, so the page has no reason to know one by name.

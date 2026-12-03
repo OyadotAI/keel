@@ -12,6 +12,10 @@ export interface Pairing {
    * key to pin, and `r` and `k` are empty.
    */
   direct?: boolean;
+  /** In the phone app, paired on the computer's own network: its address, `192.168.1.4:7787`. */
+  address?: string;
+  /** In the phone app, paired through 4G: the relay the link named, `relay.oyabrowser.com`. */
+  relay?: string;
   /** The computer's rendezvous id on the relay. */
   r: string;
   /** The pin: SHA-256 of the computer's long-term key. Checked on every session. */
@@ -95,4 +99,36 @@ export function choose(stored: Pairing | undefined, fragment: string): Start {
   if (linked.direct) return { pairing: linked };
   if (!stored?.confirmed) return { pairing: linked };
   return linked.r === stored.r ? { pairing: stored } : { pairing: stored, instead: linked };
+}
+
+/** The relays a 4G link may name in the app: Oya's own, and no other. A link naming another
+ *  host would have the app send its pairing secret there. */
+export const RELAYS = ["relay.oyabrowser.com", "oya-factory-relay.mk-c73.workers.dev"];
+/** An address a computer on this phone's network could have: an IPv4 address and a port. */
+const ADDRESS = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}:\d{1,5}$/;
+
+/** Whether `host` (an `ip:port`) is on a private, link-local or tailnet range. */
+function onThisNetwork(host: string): boolean {
+  const match = ADDRESS.exec(host);
+  if (!match) return false;
+  const [a, b] = [Number(match[1]), Number(match[2])];
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/**
+ * A whole pairing link, as the app gets it from the camera or the clipboard: the code is in the
+ * fragment, and where to reach the computer is the link's own address. Nothing for anything that
+ * is not one of Oya Factory's links.
+ */
+export function parseLink(text: string): Pairing | undefined {
+  let url: URL;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return undefined;
+  }
+  const pairing = parse(url.hash);
+  if (!pairing || url.pathname !== "/pair") return undefined;
+  if (pairing.direct) return url.protocol === "http:" && onThisNetwork(url.host) ? { ...pairing, address: url.host } : undefined;
+  return url.protocol === "https:" && RELAYS.includes(url.host) ? { ...pairing, relay: url.host } : undefined;
 }

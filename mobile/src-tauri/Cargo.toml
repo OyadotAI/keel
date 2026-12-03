@@ -1,0 +1,34 @@
+[package]
+name = "oya-factory-mobile"
+version = "0.4.111"
+edition = "2024"
+description = "Oya Factory on a phone"
+publish = false
+
+# Its own workspace: the phone app shares no crate with the daemon, and the desktop shell is
+# kept apart the same way.
+[workspace]
+
+[lib]
+name = "oya_factory_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Requests to a computer on the local network or the tailnet, from native code: a page in the app
+# would meet CORS, mixed content and the platforms' rules for plain http.
+reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+futures-util = "0.3"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+
+# The camera, to scan the code on the computer. Phones only.
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }

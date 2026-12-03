@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the iPhone app's Info.plist by Tauri: the sentences iOS shows when it asks. -->
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>Oya Factory uses the camera to scan the pairing code on your computer.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Oya Factory connects to your computer on this Wi-Fi to show and steer its lanes.</string>
+</dict>
+</plist>
