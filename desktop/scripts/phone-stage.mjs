@@ -7,11 +7,15 @@ import { fileURLToPath } from 'node:url';
 
 const relay = fileURLToPath(new URL('../../relay/', import.meta.url));
 const out = fileURLToPath(new URL('../src-tauri/phone/', import.meta.url));
-const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
-const run = (command, args) => execFileSync(command, args, { cwd: relay, stdio: 'inherit', shell: process.platform === 'win32' });
+const windows = process.platform === 'win32';
 
 // The relay is its own package: a checkout that has only built the desktop has not installed it.
-if (!existsSync(`${relay}node_modules/esbuild`)) run(pnpm, ['install', '--frozen-lockfile', '--silent']);
-run(process.execPath, ['phone/build.mjs']);
+// `pnpm.cmd` is a batch file, and Node runs one only through the shell.
+if (!existsSync(`${relay}node_modules/esbuild`)) {
+  execFileSync(windows ? 'pnpm.cmd' : 'pnpm', ['install', '--frozen-lockfile', '--silent'], { cwd: relay, stdio: 'inherit', shell: windows });
+}
+// Node itself never through the shell: on Windows it lives in `C:\Program Files`, and the shell
+// splits that path at the space ("'C:\Program' is not recognized", the 0.4.110 build).
+execFileSync(process.execPath, ['phone/build.mjs'], { cwd: relay, stdio: 'inherit' });
 rmSync(out, { recursive: true, force: true });
 cpSync(`${relay}public`, out, { recursive: true });
