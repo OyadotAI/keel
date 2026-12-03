@@ -84,6 +84,9 @@ jobs:
           pnpm test:runtime
           pnpm runtime:build
           pnpm runtime:stage x86_64-pc-windows-msvc
+          # The shell bundles the phone page, and its build refuses a resource that is missing.
+          # This also builds the page on Windows, which is what failed the 0.4.110 installer.
+          pnpm phone:stage
           pnpm build
           pnpm budget
       - name: Desktop shell
