@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { report, track } from "./telemetry";
 import { type Endpoint, get, post, url, isRejected, HttpError } from "./api";
-import { decline, declined, rekey, rekeyDrafts, structural, type Moved, type MovePlan, type Moving, type Refusal } from "./relocate";
+import { decline, declined, momentary, rekey, rekeyDrafts, structural, type Moved, type MovePlan, type Moving, type Refusal } from "./relocate";
 import { useEditorFiles } from "./editor-files";
 import { applyFact, applyFrames, interrupt, appendTranscript, restoreTranscript, type Conversation, type Fact, type Frame } from "./reduce";
 import { open as openStream, type Stream } from "./streams";
@@ -1262,7 +1262,8 @@ export const useStore = create<State>()((set, getState, api) => {
         const plan = ep && (await get<MovePlan>(ep, "/api/project/move", { opened: path }).catch(() => undefined));
         // A folder that can never move (a submodule, another disk) opens without a word.
         if (plan && !plan.refusal) return set({ moving: { from: path, to: plan.to, phase: "offer", auto: true } });
-        if (plan?.refusal && !structural(plan.refusal)) return set({ moving: { from: path, to: plan.to, phase: "refused", refusal: plan.refusal, auto: true } });
+        // Nor does one that is only busy right now: the offer was never made, so nothing is refused.
+        if (plan?.refusal && !structural(plan.refusal) && !momentary(plan.refusal)) return set({ moving: { from: path, to: plan.to, phase: "refused", refusal: plan.refusal, auto: true } });
       }
       openLane(path);
       await endpoint(path).catch(() => undefined);

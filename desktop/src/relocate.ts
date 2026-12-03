@@ -28,6 +28,12 @@ export interface Moving {
 /// a submodule would otherwise ask every time it is opened. The menu item still says them.
 export const structural = (r?: Refusal | null) => !!r && ["inside", "contains", "link", "worktree", "linked", "submodule", "nested", "volume"].includes(r.code);
 
+/// Refusals that pass by themselves: something is running in the folder right now. Opening a
+/// repository with Claude Code already open in a terminal is how most people arrive, and the
+/// first thing they were shown was an error telling them to quit it. On open these say nothing
+/// and the project opens where it is; the project menu's Move still says why when asked.
+export const momentary = (r?: Refusal | null) => !!r && ["turn", "terminal", "live", "dev", "job"].includes(r.code);
+
 /// Refusals that are Oya Factory failing, not a fact about the person's folder: the move was
 /// tried and the disk said no. Those are reported; "a turn is running" or "Claude Code is open in
 /// this folder" is the dialog working, and reporting each one filed a person's ordinary state as

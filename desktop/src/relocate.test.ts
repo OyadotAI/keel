@@ -105,6 +105,19 @@ describe("opening a folder", () => {
     expect(s.getState().starting).toBe("/repo/sub");
   });
 
+  it.each(["live", "terminal", "dev"] as const)("a folder that is only busy (%s) opens where it is, with no refusal shown", async (code) => {
+    const s = await store(false, { from: "/old/app", to: "/ws/app", refusal: { code } });
+    await s.getState().openProject("/old/app", true);
+    expect(s.getState().moving).toBeNull();
+    expect(s.getState().starting).toBe("/old/app");
+  });
+
+  it("a name already taken in the workspace is still said on open, since only the person can fix it", async () => {
+    const s = await store(false, { from: "/old/app", to: "/ws/app", refusal: { code: "taken", to: "/ws/app" } });
+    await s.getState().openProject("/old/app", true);
+    expect(s.getState().moving).toMatchObject({ phase: "refused", auto: true });
+  });
+
   it("a move re-files the project under its new path and closes the old daemon", async () => {
     const s = await store(false, { from: "/old/app", to: "/ws/app" });
     mocks.post.mockResolvedValue({ from: "/old/app", to: "/ws/app", warnings: [] });
