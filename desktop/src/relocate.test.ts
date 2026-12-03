@@ -1,7 +1,16 @@
 // Moving a project: the re-filing of every path-keyed map, the remembered "keep it here", and
 // the open flow that asks once, before any lane exists.
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { decline, declined, rekey, rekeyDrafts, structural } from "./relocate";
+import { decline, declined, failed, rekey, rekeyDrafts, structural } from "./relocate";
+
+it("only a move that was tried and failed is Oya Factory's failure; a busy or taken folder is not", () => {
+  expect(failed({ code: "rename", error: "x" })).toBe(true);
+  expect(failed({ code: "workspace", error: "x" })).toBe(true);
+  expect(failed({ code: "repair", error: "x" })).toBe(true);
+  for (const code of ["live", "terminal", "dev", "volume", "inside"] as const) expect(failed({ code })).toBe(false);
+  expect(failed({ code: "taken", to: "/w/p" })).toBe(false);
+  expect(failed(null)).toBe(false);
+});
 import type { Lane, Project } from "./store";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), open: vi.fn(), invoke: vi.fn() }));

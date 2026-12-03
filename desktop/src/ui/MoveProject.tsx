@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useStore } from "../store";
-import { refusalText, warningText } from "../relocate";
+import { failed, refusalText, warningText } from "../relocate";
 import { Banner, Dialog } from "./kit";
 import { REVEAL } from "../keys";
 
@@ -43,7 +43,7 @@ export function MoveProject() {
         <p>From <code className="project-location">{m.from}</code> to <code className="project-location">{m.to}</code>.</p>
         <p>Its lanes’ branches and checkouts, its trust and rules, and its conversation history come with it.</p>
         {refused
-          ? <Banner tone="error">{refusalText(m.refusal!, m.from, workspace, name, (lane) => titles[lane]?.title)}</Banner>
+          ? <div data-not-ours={failed(m.refusal) ? undefined : ""}><Banner tone="error">{refusalText(m.refusal!, m.from, workspace, name, (lane) => titles[lane]?.title)}</Banner></div>
           : <Banner tone="warn">Terminals and editors that have this folder open will need to reopen it from the new place.</Banner>}
       </div>
       <div className="actions">

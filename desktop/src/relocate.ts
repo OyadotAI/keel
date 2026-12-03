@@ -28,6 +28,12 @@ export interface Moving {
 /// a submodule would otherwise ask every time it is opened. The menu item still says them.
 export const structural = (r?: Refusal | null) => !!r && ["inside", "contains", "link", "worktree", "linked", "submodule", "nested", "volume"].includes(r.code);
 
+/// Refusals that are Oya Factory failing, not a fact about the person's folder: the move was
+/// tried and the disk said no. Those are reported; "a turn is running" or "Claude Code is open in
+/// this folder" is the dialog working, and reporting each one filed a person's ordinary state as
+/// an error of ours.
+export const failed = (r?: Refusal | null) => !!r && ["workspace", "rename", "repair"].includes(r.code);
+
 /// One sentence per refusal. `title` names a lane by what the person called it.
 export function refusalText(r: Refusal, from: string, workspace: string, name: string, title: (lane: string) => string | undefined): string {
   switch (r.code) {
