@@ -29,6 +29,7 @@ tokio = { version = "1", features = ["macros", "rt", "time"] }
 # The camera, to scan the code on the computer. Phones only.
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"
+tauri-plugin-oya = { path = "../plugin" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }

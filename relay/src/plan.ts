@@ -7,7 +7,9 @@
 // not in a log, not in a socket's attachment.
 import protocol from "../protocol.json";
 
-export interface Env {
+import type { PushEnv } from "./push";
+
+export interface Env extends PushEnv {
   COMPUTER: DurableObjectNamespace;
   /** The phone page's built files (`public/`). */
   ASSETS: Fetcher;
@@ -17,6 +19,8 @@ export interface Env {
    * keys from Cloudflare's addresses. Absent in tests and in `wrangler dev`.
    */
   DIALS?: RateLimit;
+  /** How many notices one computer may ask for: a turn ends, a card waits; not hundreds a minute. */
+  PUSHES?: RateLimit;
   /** Where accounts live: `https://oyabrowser.com`. */
   OYA_API?: string;
   /**

@@ -20,6 +20,7 @@ mod account;
 mod frame;
 mod page;
 mod proxy;
+mod push;
 mod relay;
 mod seal;
 mod session;
@@ -191,6 +192,8 @@ struct Inner {
     keys: tokio::sync::OnceCell<Arc<relay::Keys>>,
     /// The Oya account whose plan pays for the relay.
     account: Arc<account::Account>,
+    /// The open projects whose notices are being followed for push (`push.rs`).
+    followers: Mutex<std::collections::HashMap<String, tokio::task::AbortHandle>>,
 }
 
 /// The gateway's shared state; cheap to clone.
@@ -270,7 +273,11 @@ async fn watch_account(gateway: Gateway) {
 /// The registry travels here rather than over HTTP because it carries each daemon's token, and
 /// this pipe is the one channel nothing else on the machine can read.
 fn watch_stdin(gateway: Gateway) {
+    // The registry starts a follower per project (`push::track`), which is a task on this
+    // runtime: the reading thread is not one of its own, so it is let in.
+    let runtime = tokio::runtime::Handle::current();
     std::thread::spawn(move || {
+        let _inside = runtime.enter();
         use std::io::BufRead;
         let mut lines = std::io::stdin().lock().lines();
         match lines.next() {
@@ -312,6 +319,7 @@ impl Gateway {
             redial: Notify::new(),
             keys: tokio::sync::OnceCell::new(),
             account: account::Account::new(),
+            followers: Mutex::default(),
         }))
     }
 
@@ -328,7 +336,8 @@ impl Gateway {
                 port: r.port,
                 token: r.token,
             })
-            .collect();
+            .collect::<Vec<_>>();
+        push::track(self, &projects);
         *self.0.projects.locked() = projects;
     }
 
@@ -464,6 +473,7 @@ impl Gateway {
             .route("/assets/{name}", get(page::asset))
             .route("/api/pair/complete", post(complete))
             .route("/api/projects", get(projects))
+            .route("/api/push", post(push::register).delete(push::register))
             .route("/p/{id}/{*rest}", any(forward))
             .layer(axum::middleware::from_fn_with_state(
                 self.clone(),

@@ -136,6 +136,11 @@ fn rendezvous(secret: &[u8]) -> String {
 }
 
 impl Keys {
+    /// The secret that proves this computer owns its rendezvous id, for the relay alone.
+    pub fn secret(&self) -> &str {
+        &self.secret
+    }
+
     /// This computer's keys, made on first use and kept in `~/.keel/relay.json`.
     pub fn load() -> Result<Self, String> {
         let dir = crate::prefs::dir().ok_or("no home directory")?;

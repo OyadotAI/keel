@@ -8,6 +8,7 @@
 import { DurableObject } from "cloudflare:workers";
 import protocol from "../protocol.json";
 import { ACCOUNT_HEADER, entitled, type Env } from "./plan";
+import { deliver, readNotice } from "./push";
 
 const { closes } = protocol;
 const ID = new RegExp(`^[A-Za-z0-9_-]{${protocol.id_length}}$`);
@@ -53,6 +54,7 @@ export default {
     if (url.pathname === "/pair" || url.pathname.startsWith(ASSETS)) return page(request, env, url);
     const [, side, id, ...more] = url.pathname.split("/");
     const socket = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+    if (side === "push" && request.method === "POST" && ID.test(id ?? "") && more.length === 0) return push(request, env, id);
     if (side === "c" && env.DIALS) {
       const from = request.headers.get("cf-connecting-ip") ?? "unknown";
       if (!(await env.DIALS.limit({ key: from })).success) return new Response("Too many connections. Try again in a minute.", { status: TOO_MANY_REQUESTS });
@@ -63,6 +65,20 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * `POST /push/<r>`: a computer asks for its phones to be told something. Only the computer that
+ * owns `r` (the secret it dials with), a bounded number of times, and stateless: the phones'
+ * tokens arrive with each notice and are kept nowhere.
+ */
+async function push(request: Request, env: Env, id: string): Promise<Response> {
+  const secret = request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
+  if (!(await owns(secret, id))) return new Response("Not this computer's id.", { status: 403 });
+  if (env.PUSHES && !(await env.PUSHES.limit({ key: id })).success) return new Response("Too many notices.", { status: 429 });
+  const notice = readNotice(await request.json().catch(() => undefined));
+  if (!notice) return new Response("Not a notice.", { status: 400 });
+  return Response.json({ dead: await deliver(env, notice) });
+}
 
 /**
  * What a socket is: the computer, or a phone on a numbered channel. A computer's `until` is how

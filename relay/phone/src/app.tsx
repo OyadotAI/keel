@@ -8,6 +8,8 @@ import { load, parseLink, RELAYS, save, type Pairing } from "./link";
 import { nativeFetch, pairWith } from "./native";
 import type { Socket } from "./session";
 import { App, deviceName, Replace } from "./shell";
+import { addPluginListener, invoke } from "@tauri-apps/api/core";
+import { useStore } from "./store";
 import { checkPermissions, Format, openAppSettings, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
 
 /** Start the controller for `pairing`, telling the app where the computer is first. */
@@ -73,6 +75,46 @@ function Unpaired({ use }: { use(pairing: Pairing): void }) {
   );
 }
 
+const ASKED = "oya-factory.notifications-asked";
+
+/** Asked once, after the first confirmed pairing: whether to be told when a lane needs you. */
+function Notifications({ app }: { app: Controller }) {
+  const paired = useStore(app.store, (s) => s.pair.kind === "paired");
+  const [asked, setAsked] = useState(() => localStorage.getItem(ASKED) !== null);
+  const [off, setOff] = useState(() => localStorage.getItem(ASKED) === "off");
+  const answer = (on: boolean) => {
+    localStorage.setItem(ASKED, on ? "on" : "off");
+    setAsked(true);
+    setOff(!on);
+    if (!on) return;
+    void invoke<{ platform: string; token: string; sandbox: boolean }>("plugin:oya|register")
+      .then((push) => app.notifyAt(push))
+      .catch(() => (localStorage.setItem(ASKED, "off"), setOff(true)));
+  };
+  if (!paired) return null;
+  if (!asked)
+    return (
+      <section class="card" aria-labelledby="notify-title">
+        <h2 id="notify-title" tabIndex={-1}>Get a notification when a lane needs you.</h2>
+        <p class="dim">Oya Factory notifies you when a lane is waiting for an answer and when a turn ends. Notifications carry no prompt or file.</p>
+        <div class="stack">
+          <button class="wide primary" onClick={() => answer(true)}>Turn on notifications</button>
+          <button class="wide" onClick={() => answer(false)}>Not now</button>
+        </div>
+      </section>
+    );
+  return off ? <p class="foot dim">Notifications are off. <button class="link" onClick={() => answer(true)}>Turn on</button></p> : null;
+}
+
+/** A tapped notification opens its lane. */
+function openFromNotifications() {
+  void addPluginListener<{ project: string; lane: string }>("oya", "opened", ({ project, lane }) => {
+    location.hash = `#lane/${project}/${encodeURIComponent(lane)}`;
+  }).catch(() => undefined);
+}
+
+let probed = false;
+
 function AppRoot() {
   const [kept] = useState(() => load(localStorage));
   const [app, setApp] = useState<Controller>();
@@ -84,9 +126,25 @@ function AppRoot() {
     void begin(pairing).then(setApp);
   };
   if (!app && !starting && kept) use(kept);
+  // A development build may be handed a link at launch, and says what this webview offers.
+  if (!app && !starting && !kept && !probed) {
+    probed = true;
+    void invoke("debug_log", { text: `secure=${isSecureContext} subtle=${!!globalThis.crypto?.subtle} origin=${location.origin}` }).catch(() => undefined);
+    void invoke<string | null>("debug_link").then((link) => {
+      const pairing = link ? parseLink(link) : undefined;
+      if (pairing) use(pairing);
+    }).catch(() => undefined);
+  }
   if (instead && kept) return <Replace from={kept} to={instead} choose={(pairing) => (setInstead(undefined), setStarting(true), void begin(pairing).then(setApp))} />;
-  if (app) return <App app={app} />;
+  if (app)
+    return (
+      <>
+        <App app={app} />
+        <Notifications app={app} />
+      </>
+    );
   return starting ? null : <Unpaired use={use} />;
 }
 
+openFromNotifications();
 render(<AppRoot />, document.getElementById("app")!);

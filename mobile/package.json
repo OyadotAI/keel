@@ -1,0 +1,12 @@
+{
+  "name": "oya-factory-mobile",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../relay/phone/build.mjs --app",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

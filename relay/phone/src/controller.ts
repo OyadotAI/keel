@@ -104,6 +104,8 @@ export interface Controller {
   retry(): void;
   /** Forget this computer: the stored pairing goes, and the connection with it. */
   forget(): void;
+  /** Tell the computer where to notify this phone: the app's push token. */
+  notifyAt(push: { platform: string; token: string; sandbox: boolean } | undefined): Promise<boolean>;
   refresh(): Promise<void>;
   open(project: string, lane: string): void;
   leave(): void;
@@ -133,7 +135,7 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
   if (!pairing || pairing === "bad") {
     store.set({ pair: { kind: pairing ? "bad" : "none" } });
     const nothing = async () => undefined;
-    return { store, retry() {}, forget() {}, refresh: nothing, open() {}, leave() {}, send: async () => false, stop: nothing, answer: nothing, close() {} };
+    return { store, retry() {}, forget() {}, notifyAt: async () => false, refresh: nothing, open() {}, leave() {}, send: async () => false, stop: nothing, answer: nothing, close() {} };
   }
   let kept: Pairing = pairing;
   let over = false;
@@ -386,6 +388,16 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
     store,
     retry: () => connection.retry(),
     forget: () => end({ kind: "none" }),
+    async notifyAt(push) {
+      if (!kept.confirmed) return false;
+      try {
+        if (!push) return false;
+        await calls.post("/api/push", push);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     refresh,
     open,
     leave,

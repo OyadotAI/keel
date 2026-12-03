@@ -524,6 +524,8 @@ pub(crate) async fn submit(
             tokio::spawn(async move {
                 let owner = state.clone();
                 let query = request.query.clone();
+                // What the phone is told about, kept apart: `query` moves into the closing work.
+                let (lane, wt) = (query.lane.clone(), query.wt.clone());
                 // Keep consuming after every subscriber disappears. The existing runner still owns
                 // checkout locking, cancellation, checkpoints and verification.
                 let response = crate::runtime::chat(state, request.query).await;
@@ -534,6 +536,11 @@ pub(crate) async fn submit(
                     match chunk {
                         Ok(bytes) => {
                             let events = parser.feed(&bytes);
+                            // A runtime's own question (Codex's approvals, a question from any
+                            // agent's helper) never passes `approve::enqueue`: said here.
+                            if events.iter().any(|(name, _)| name == "request") {
+                                crate::notify::card(lane.as_deref(), wt.as_deref());
+                            }
                             let held = h.clone();
                             let result = tokio::task::spawn_blocking(move || {
                                 let mut h = held.locked();
@@ -571,6 +578,8 @@ pub(crate) async fn submit(
                     h.running = false;
                 })
                 .await;
+                // Every chat turn ends here, whichever agent ran it and however it ended.
+                crate::notify::ended(lane.as_deref(), wt.as_deref());
             });
         }
         Ok::<_, Error>(accepted)

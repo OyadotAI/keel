@@ -76,6 +76,35 @@ pub struct Device {
     /// relay, or anyone who saw the link, could have redeemed it first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirm: Option<String>,
+    /// Where to send this phone a notification, once its app has said (`/api/push`). Removing the
+    /// device removes it, so a phone taken off the list is never told anything again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<Push>,
+}
+
+/// A phone app's address for notifications: Apple's or Google's token for this install.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Push {
+    /// `ios` or `android`.
+    pub platform: String,
+    pub token: String,
+    /// A development build on iOS, whose token only Apple's sandbox accepts.
+    #[serde(default)]
+    pub sandbox: bool,
+}
+
+/// The longest push token taken; Apple's are 64 hex characters and Google's around 160.
+const PUSH_TOKEN: usize = 4096;
+
+impl Push {
+    /// Whether this could be a push token for one of the two platforms, and nothing else.
+    fn plausible(&self) -> bool {
+        let shaped = |c: char| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '-');
+        matches!(self.platform.as_str(), "ios" | "android")
+            && !self.token.is_empty()
+            && self.token.len() <= PUSH_TOKEN
+            && self.token.chars().all(shaped)
+    }
 }
 
 /// The header a relayed session's requests carry in: its confirmation code. Set by the gateway
@@ -306,6 +335,7 @@ pub async fn complete(
             issued: now_stamp(),
             relay,
             confirm: session.filter(|_| relay),
+            push: None,
         };
 
         // Across every daemon on this HOME: a pairing and a revoke at once each saved the list
@@ -404,17 +434,66 @@ pub async fn revoke(Path(id): Path<String>) -> Result<Json<bool>, (StatusCode, S
 /// that crossed a Wi-Fi network in clear is not a credential on the relay.
 fn token_ok(token: &str, relay: bool) -> bool {
     let given = sha256_hex(token);
-    load().devices.iter().fold(false, |ok, d| {
-        let same = d.confirm.is_none()
-            && d.relay == relay
-            && d.token_sha256.len() == given.len()
-            && d.token_sha256
-                .bytes()
-                .zip(given.bytes())
-                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-                == 0;
-        ok | same
+    load()
+        .devices
+        .iter()
+        .fold(false, |ok, d| ok | holds(d, &given, relay))
+}
+
+/// Whether `d` is the confirmed device, on `relay`'s kind of reach, whose token hashes to `given`.
+fn holds(d: &Device, given: &str, relay: bool) -> bool {
+    d.confirm.is_none()
+        && d.relay == relay
+        && d.token_sha256.len() == given.len()
+        && d.token_sha256
+            .bytes()
+            .zip(given.bytes())
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+            == 0
+}
+
+/// Set or clear where the device making this request is notified. False when the request is no
+/// paired device's (the caller has already checked; this is the same check, on the same store).
+pub fn set_push(headers: &HeaderMap, push: Option<Push>) -> Result<bool, String> {
+    if push.as_ref().is_some_and(|p| !p.plausible()) {
+        return Err("That isn't a push token.".into());
+    }
+    let relay = headers.contains_key(RELAY_SESSION);
+    let given: Vec<String> = offered(headers)
+        .filter(|t| !t.is_empty())
+        .map(sha256_hex)
+        .collect();
+    changed(|store| {
+        let device = store
+            .devices
+            .iter_mut()
+            .find(|d| given.iter().any(|g| holds(d, g, relay)));
+        device.map(|d| d.push = push).is_some()
     })
+}
+
+/// Every confirmed device's push address: who a notice is sent to.
+pub fn pushes() -> Vec<Push> {
+    load()
+        .devices
+        .into_iter()
+        .filter(|d| d.confirm.is_none())
+        .filter_map(|d| d.push)
+        .collect()
+}
+
+/// Forget push tokens Apple or Google said no longer reach anything (the app was removed).
+pub fn forget_pushes(dead: &[String]) {
+    if dead.is_empty() {
+        return;
+    }
+    let _ = changed(|store| {
+        for d in &mut store.devices {
+            if d.push.as_ref().is_some_and(|p| dead.contains(&p.token)) {
+                d.push = None;
+            }
+        }
+    });
 }
 
 /// Where the desktop app's webview is served from: `tauri://localhost` on macOS,
@@ -1032,6 +1111,27 @@ mod tests {
         assert_ne!(hash, sha256_hex("abc124"));
     }
 
+    /// Only what could be one of the two platforms' tokens is kept.
+    #[test]
+    fn a_push_token_is_kept_only_when_it_could_be_one() {
+        let push = |platform: &str, token: &str| Push {
+            platform: platform.into(),
+            token: token.into(),
+            sandbox: false,
+        };
+        assert!(push("ios", &"ab".repeat(32)).plausible());
+        assert!(push("android", "dGVzdA:APA91b_x-1").plausible());
+        for bad in [
+            push("web", "abc"),
+            push("ios", ""),
+            push("ios", "a b"),
+            push("ios", "a/b"),
+            push("android", &"a".repeat(PUSH_TOKEN + 1)),
+        ] {
+            assert!(!bad.plausible(), "{bad:?}");
+        }
+    }
+
     /// A device waits for the person, and not for ever.
     #[test]
     fn an_unconfirmed_device_counts_only_while_it_can_still_be_confirmed() {
@@ -1042,6 +1142,7 @@ mod tests {
             issued: (now_seconds() - age).to_string(),
             relay: true,
             confirm: confirm.map(str::to_string),
+            push: None,
         };
         assert!(
             device(None, 1_000_000).live(),

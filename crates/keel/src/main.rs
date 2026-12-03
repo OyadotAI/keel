@@ -42,6 +42,7 @@ mod lock;
 mod mcp;
 mod monitor;
 mod names;
+mod notify;
 mod opencode;
 mod pair;
 mod path;

@@ -23,9 +23,9 @@
   "env": {
     "dev": {
       "name": "oya-factory-relay-dev",
-      "vars": { "OYA_API": "https://oyabrowser.com" },
+      "vars": { "OYA_API": "https://oyabrowser.com", "APNS_TOPIC": "ai.oya.factory.mobile" },
       // A computer dials once and again after a drop; twenty a minute from one address is not one.
-      "ratelimits": [{ "name": "DIALS", "namespace_id": "7787001", "simple": { "limit": 20, "period": 60 } }],
+      "ratelimits": [{ "name": "DIALS", "namespace_id": "7787001", "simple": { "limit": 20, "period": 60 } }, { "name": "PUSHES", "namespace_id": "7787011", "simple": { "limit": 30, "period": 60 } }],
       "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer"] }]
     },
@@ -38,9 +38,9 @@
       // Kept on: 0.4.111 dials oya-factory-relay.mk-c73.workers.dev, compiled in. Turning it off
       // (wrangler's default once a route is set) cuts every installed 0.4.111 off from 4G.
       "workers_dev": true,
-      "vars": { "OYA_API": "https://oyabrowser.com" },
+      "vars": { "OYA_API": "https://oyabrowser.com", "APNS_TOPIC": "ai.oya.factory.mobile" },
       // A computer dials once and again after a drop; twenty a minute from one address is not one.
-      "ratelimits": [{ "name": "DIALS", "namespace_id": "7787002", "simple": { "limit": 20, "period": 60 } }],
+      "ratelimits": [{ "name": "DIALS", "namespace_id": "7787002", "simple": { "limit": 20, "period": 60 } }, { "name": "PUSHES", "namespace_id": "7787012", "simple": { "limit": 30, "period": 60 } }],
       "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer"] }]
     }

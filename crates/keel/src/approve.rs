@@ -235,6 +235,7 @@ fn open_cards() -> &'static Mutex<Vec<Pending>> {
 /// Put a card where every screen can find it. The one way a card is queued: a card pushed onto
 /// the queue alone is invisible to a phone. The caller holds a [`Withdraw`] for it.
 pub(crate) fn enqueue(pending: Pending) {
+    crate::notify::card(Some(&pending.lane), None);
     open_cards().locked().push(pending.clone());
     queue().locked().push(pending);
 }

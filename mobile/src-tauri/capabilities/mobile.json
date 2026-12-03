@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "The camera, on a phone, to scan the pairing code on the computer.",
+  "description": "On a phone: the camera, to scan the pairing code on the computer, and notifications.",
   "platforms": [
     "iOS",
     "android"
@@ -14,6 +14,7 @@
     "barcode-scanner:allow-cancel",
     "barcode-scanner:allow-check-permissions",
     "barcode-scanner:allow-request-permissions",
-    "barcode-scanner:allow-open-app-settings"
+    "barcode-scanner:allow-open-app-settings",
+    "oya:default"
   ]
 }

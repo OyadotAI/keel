@@ -1,0 +1,14 @@
+[package]
+name = "tauri-plugin-oya"
+version = "0.1.0"
+edition = "2024"
+description = "Oya Factory's own native piece of the phone app: notifications"
+publish = false
+links = "tauri-plugin-oya"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

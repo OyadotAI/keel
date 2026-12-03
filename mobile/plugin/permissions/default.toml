@@ -1,0 +1,4 @@
+# What the phone page may ask of the app's own plugin.
+[default]
+description = "Register for notifications and clear a lane's."
+permissions = ["allow-register", "allow-clear"]
