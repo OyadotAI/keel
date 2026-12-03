@@ -621,12 +621,61 @@ pub fn tailscale_ip() -> Option<std::net::Ipv4Addr> {
 /// machine a `100.64/10` address there too. Taken for Tailscale, it would have put pairing in
 /// the clear on a shared network the person never chose. Where the two routes agree — that, or
 /// an exit node sending everything through the tunnel — the CLI decides.
+///
+/// And only an address Tailscale's own interface holds ([`tailscale_interface`]): a second
+/// connection on a carrier network (a USB modem beside the Wi-Fi) can route `100.64/10` itself.
 fn routed() -> Option<std::net::Ipv4Addr> {
     let tunnel = source_for(TAILSCALE_SERVICE)?;
     (Some(tunnel) != source_for(ORDINARY))
         .then_some(tunnel)
         .filter(tailnet)
-        .filter(on_this_machine)
+        .filter(tailscale_interface)
+}
+
+/// Whether `ip` is held the way Tailscale holds its address: alone (a `/32`) on a tunnel
+/// interface — `utun…` on macOS, `tailscale…` on Linux. A carrier network hands out an address
+/// on a subnet, on an ordinary interface, and never looks like this.
+#[cfg(unix)]
+fn tailscale_interface(ip: &std::net::Ipv4Addr) -> bool {
+    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
+    // SAFETY: `getifaddrs` fills `list` or fails; it is freed below, and nothing read from it
+    // outlives that.
+    if unsafe { libc::getifaddrs(&mut list) } != 0 {
+        return false;
+    }
+    let mut found = false;
+    let mut entry = list;
+    while !entry.is_null() {
+        // SAFETY: `entry` is a node of the list `getifaddrs` returned, not yet freed.
+        let node = unsafe { &*entry };
+        entry = node.ifa_next;
+        if let (Some(address), Some(mask)) = (ipv4(node.ifa_addr), ipv4(node.ifa_netmask)) {
+            // SAFETY: `ifa_name` is a NUL-terminated string owned by the list.
+            let name = unsafe { std::ffi::CStr::from_ptr(node.ifa_name) }.to_string_lossy();
+            let tunnel = name.starts_with("utun") || name.starts_with("tailscale");
+            found |= address == *ip && mask == std::net::Ipv4Addr::BROADCAST && tunnel;
+        }
+    }
+    // SAFETY: `list` came from a successful `getifaddrs`, and is freed once.
+    unsafe { libc::freeifaddrs(list) };
+    found
+}
+
+/// The IPv4 address a `sockaddr` holds, if it holds one.
+#[cfg(unix)]
+fn ipv4(address: *const libc::sockaddr) -> Option<std::net::Ipv4Addr> {
+    // SAFETY: a non-null `sockaddr` from `getifaddrs` whose family says it is a `sockaddr_in`.
+    if address.is_null() || i32::from(unsafe { (*address).sa_family }) != libc::AF_INET {
+        return None;
+    }
+    let inet = unsafe { &*(address as *const libc::sockaddr_in) };
+    Some(std::net::Ipv4Addr::from(u32::from_be(inet.sin_addr.s_addr)))
+}
+
+/// On Windows the route is not taken: the CLI sits in one place there and answers.
+#[cfg(not(unix))]
+fn tailscale_interface(_: &std::net::Ipv4Addr) -> bool {
+    false
 }
 
 /// An address in TEST-NET-1, reached by the default route. Nothing is sent to it.
@@ -714,13 +763,25 @@ fn bounded_output(program: &str, args: &[&str], ceiling: std::time::Duration) ->
 mod tests {
     use super::*;
 
-    /// Whatever the route says, it is either a tailnet address this machine holds or nothing:
-    /// a machine with Tailscale down routes `100.100.100.100` out of its ordinary address.
+    /// An address on a subnet, on an ordinary interface, is not Tailscale's: what a carrier
+    /// network hands out looks like that.
+    #[test]
+    #[cfg(unix)]
+    fn an_ordinary_interface_is_not_tailscales() {
+        // Loopback is on this machine, held on a subnet, by an interface that is not a tunnel.
+        assert!(!tailscale_interface(&std::net::Ipv4Addr::LOCALHOST));
+        assert!(!tailscale_interface(&std::net::Ipv4Addr::new(
+            100, 64, 0, 1
+        )));
+    }
+
+    /// Whatever the route says, it is either a tailnet address Tailscale's interface holds or
+    /// nothing.
     #[test]
     fn the_routed_tailnet_address_is_one_or_nothing() {
         if let Some(ip) = routed() {
             assert!(tailnet(&ip), "{ip}");
-            assert!(on_this_machine(&ip), "{ip}");
+            assert!(tailscale_interface(&ip), "{ip}");
             // Never the address everything else goes out of: that is the network, not the tunnel.
             assert_ne!(Some(ip), source_for(ORDINARY), "{ip}");
         }
