@@ -11,7 +11,7 @@ const SETTLE_MS = 300;
 
 interface LaneLike {
   id: string; title: string; agent?: string; interface?: string; session?: string; known?: boolean;
-  isolated?: boolean; wt?: string; elsewhere?: boolean; model?: string; effort?: string;
+  isolated?: boolean; wt?: string; elsewhere?: boolean; model?: string; effort?: string; follows?: boolean;
 }
 interface StateLike {
   projects: Record<string, { lanes: string[] } | undefined>;
@@ -25,12 +25,21 @@ interface Seams {
   subscribe(listener: () => void): unknown;
 }
 
+/** Whether the window follows this lane's transcript, by its own rule (`store.ts`, `follow`): a
+ *  terminal or outside lane with a session its agent has written, Claude's anywhere and another
+ *  agent's in a terminal. A phone reads the same transcript, and knows no agent to decide it. */
+function follows(l: LaneLike): boolean {
+  const agent = l.agent ?? "claude";
+  return !!l.session && !!l.known && (l.interface === "terminal" || !!l.elsewhere) && (agent === "claude" || (l.interface === "terminal" && !!l.agent));
+}
+
 /** What the daemon is told about one project's lanes, in the order the sidebar draws them. */
 export function publishable(state: StateLike, path: string): LaneLike[] {
   const lanes = (state.projects[path]?.lanes ?? []).map((id) => state.lanes[id]);
   return lanes.filter((l): l is LaneLike => !!l).map((l) => ({
     id: l.id, title: l.title, agent: l.agent ?? "claude", interface: l.interface ?? "chat", session: l.session,
     known: !!l.known, isolated: !!l.isolated, wt: l.wt, elsewhere: !!l.elsewhere, model: l.model, effort: l.effort,
+    follows: follows(l),
   }));
 }
 

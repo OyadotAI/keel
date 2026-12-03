@@ -4,7 +4,7 @@
 import { api, Refused, type Api } from "./api";
 import { Connection, type Begun, type Status, type Transport } from "./connection";
 import { Direct } from "./direct";
-import { EMPTY, fold, type LaneView, type Pending } from "./fold";
+import { EMPTY, fold, followed, type LaneView, type Pending } from "./fold";
 import { type Pairing } from "./link";
 import { Cut, type Socket } from "./session";
 import { create, type Store } from "./store";
@@ -32,6 +32,8 @@ export interface LaneInfo {
   isolated: boolean;
   wt?: string;
   elsewhere: boolean;
+  /** The window follows its transcript, so this phone can read it (`lane-publisher.ts`). */
+  follows?: boolean;
   model?: string;
   effort?: string;
   running: boolean;
@@ -67,6 +69,8 @@ export interface Open {
   sending: boolean;
   /** Why the last send, stop or answer did not go through. */
   failed?: string;
+  /** The agent in a terminal lane asked something in its own terminal, which only the computer can answer. */
+  asking?: boolean;
 }
 
 export interface State {
@@ -77,11 +81,16 @@ export interface State {
   open?: Open;
 }
 
+/** A lane whose agent runs in a terminal, in Oya Factory or outside it. The phone follows its
+ *  transcript and answers its cards; typing goes to the terminal, so only the computer types. */
+export function readOnly(lane: LaneInfo): boolean {
+  return lane.interface === "terminal" || lane.elsewhere;
+}
+
 /** Why a lane cannot be opened on a phone; nothing when it can. */
 export function closedBecause(lane: LaneInfo): string | undefined {
-  if (lane.interface === "terminal") return "Terminal · open it on the computer";
-  if (lane.elsewhere) return "Running outside Oya Factory · open it on the computer";
   if (lane.isolated && !lane.wt) return "Not started yet · send its first message on the computer";
+  if (readOnly(lane) && !lane.follows) return "Nothing to show yet · start it on the computer";
   return undefined;
 }
 
@@ -93,8 +102,20 @@ export function waiting(open: Open): Pending[] {
 /** What a lane is doing, in the one word the home row, the header and the composer all use.
  *  The open lane reads its own cards, which clear the moment one is answered; the polled
  *  `needs` would say "Needs you" for up to a poll after that. */
+/** Whether a `terminal.attention` event (one lane's) or its snapshot (every lane's) says this
+ *  lane's agent is waiting on a prompt in its own terminal: one that never reaches the card queue. */
+function asking(event: { event: string; data: string }, laneId: string): boolean | undefined {
+  try {
+    const d = JSON.parse(event.data)?.data;
+    if (event.event === "terminal.attention") return d?.lane === laneId ? !!d.attention : undefined;
+    return !!d?.lanes?.[laneId];
+  } catch {
+    return undefined;
+  }
+}
+
 export function laneState(project: Project | undefined, lane: LaneInfo | undefined, open?: Open): "needs" | "working" | "idle" {
-  if (open) return waiting(open).length ? "needs" : open.view.running ? "working" : "idle";
+  if (open) return waiting(open).length || open.asking ? "needs" : open.view.running ? "working" : "idle";
   if (lane && project?.needs.includes(lane.id)) return "needs";
   return lane?.running ? "working" : "idle";
 }
@@ -298,11 +319,34 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
       if (session) query.set("session", session);
       return `/p/${project}/api/chat/events?${query}`;
     };
+    // A terminal lane's turns are its transcript, read from the start on every connect (an offset
+    // with a fresh decoder would split the turn in flight); the first turn of a stream replaces
+    // what was drawn. `reader=1`: the window that has the lane runs its lifecycle, not this.
+    let fresh = false;
+    const tail = () => {
+      fresh = true;
+      const l = info();
+      const query = new URLSearchParams({ id: l?.session ?? "", agent: l?.agent ?? "", ops: "1", from: "0", reader: "1" });
+      if (l?.wt) query.set("wt", l.wt);
+      return `/p/${project}/api/session/tail?${query}`;
+    };
+    const tailed = (event: { event: string; data: string }) =>
+      lane((o) => {
+        const clean = fresh && event.event === "turn";
+        if (clean) fresh = false;
+        return { view: followed(clean ? { ...o.view, conv: EMPTY.conv } : o.view, event) };
+      });
     void (store.get().projects ? Promise.resolve() : refresh()).then(() => {
-      void follow(id, journal, (event) => lane((o) => ({ view: fold(o.view, event) })));
+      const l = info();
+      if (l && readOnly(l)) void follow(id, tail, tailed);
+      else void follow(id, journal, (event) => lane((o) => ({ view: fold(o.view, event) })));
       // The project's own events say when a card was asked, answered or withdrawn.
       void follow(id, () => `/p/${project}/api/events`, (event) => {
         if (event.event === "pending" || event.event === "connected") void cards(id, project, laneId);
+        else if (event.event === "terminal.attention" || event.event === "terminal.attention.snapshot") {
+          const now = asking(event, laneId);
+          if (now !== undefined) lane({ asking: now });
+        }
       });
     });
   }
@@ -324,6 +368,7 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
       here({ failed: "Not sent. This lane isn’t open on the computer right now." });
       return false;
     }
+    if (readOnly(l)) return false;
     here({ sending: true, failed: undefined });
     const base = `/p/${open.project}/api/chat`;
     try {
@@ -363,7 +408,8 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
 
   async function stop() {
     const open = store.get().open;
-    if (!open) return;
+    const l = info();
+    if (!open || (l && readOnly(l))) return;
     await calls.post(`/p/${open.project}/api/chat/stop?lane=${encodeURIComponent(open.lane)}`).catch((why) => lane({ failed: said(why, "Couldn’t reach the computer to stop it.") }));
   }
 

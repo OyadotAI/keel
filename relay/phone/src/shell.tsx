@@ -5,7 +5,7 @@
 import { AppTile } from "./icons";
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { HOME_POLL_MS, type Controller, type State } from "./controller";
+import { HOME_POLL_MS, readOnly, type Controller, type State } from "./controller";
 import { HomeScreen } from "./home";
 import { LaneScreen } from "./lane";
 import { looksLikeLink, type Pairing, type Start } from "./link";
@@ -49,9 +49,12 @@ function Banner({ state, app }: { state: State; app: Controller }) {
     return <div class="banner" role="alert">{notice.title} {notice.body} <button class="link" onClick={app.retry}>Try again</button></div>;
   }
   const long = Date.now() - status.since >= STILL_TRYING_MS;
+  // A terminal lane has no draft to keep: only the computer types into it.
+  const lane = state.open && state.projects?.find((p) => p.id === state.open!.project)?.lanes.find((l) => l.id === state.open!.lane);
+  const drafting = !lane || !readOnly(lane);
   return (
     <div class="banner" role="status">
-      Reconnecting… your draft is saved.{long && ` Still trying. Check that ${name} is awake.`} <button class="link" onClick={app.retry}>Try now</button>
+      Reconnecting…{drafting && " your draft is saved."}{long && ` Still trying. Check that ${name} is awake.`} <button class="link" onClick={app.retry}>Try now</button>
     </div>
   );
 }

@@ -17,6 +17,7 @@ interface World {
   busy: boolean;
   steer: Reply;
   cards: unknown[];
+  lane?: Partial<LaneInfo>;
 }
 
 function routes(world: World) {
@@ -26,9 +27,9 @@ function routes(world: World) {
     if (!world.confirmed) return { status: 401, text: "Not paired." };
     if (path === "/api/projects") return { json: [{ id: "p1", name: "storefront" }] };
     if (path === "/p/p1/api/lanes" && (world as { broken?: boolean }).broken) return { status: 502, text: "That project is not open." };
-    if (path === "/p/p1/api/lanes") return { json: [{ ...LANE, running: world.busy }] };
+    if (path === "/p/p1/api/lanes") return { json: [{ ...LANE, ...world.lane, running: world.busy }] };
     if (path === "/p/p1/api/approve/open") return { json: world.cards };
-    if (path === "/p/p1/api/chat/events" || path === "/p/p1/api/events") return { events: true };
+    if (path === "/p/p1/api/chat/events" || path === "/p/p1/api/events" || path === "/p/p1/api/session/tail") return { events: true };
     if (path === "/p/p1/api/chat/control" && (asked.body as { method: string }).method === "steer") return world.steer;
     if (path === "/p/p1/api/approve/answer" && (world as { late?: boolean }).late) return { json: { ok: false } };
     return { json: { ok: true, accepted: true, running: true, stopped: true } };
@@ -214,10 +215,62 @@ test("stop is asked of the lane's turn", async () => {
 
 test("a lane a phone cannot open says which reason it is", () => {
   expect(closedBecause(LANE)).toBeUndefined();
-  expect(closedBecause({ ...LANE, interface: "terminal" })).toContain("Terminal");
-  expect(closedBecause({ ...LANE, elsewhere: true })).toContain("outside");
   expect(closedBecause({ ...LANE, isolated: true })).toContain("Not started");
   expect(closedBecause({ ...LANE, isolated: true, wt: "feature" })).toBeUndefined();
+  // A terminal or outside lane opens when the window follows its transcript, and says so when not.
+  expect(closedBecause({ ...LANE, interface: "terminal", follows: true })).toBeUndefined();
+  expect(closedBecause({ ...LANE, interface: "terminal", follows: false })).toContain("Nothing to show yet");
+  expect(closedBecause({ ...LANE, elsewhere: true, follows: true })).toBeUndefined();
+  expect(closedBecause({ ...LANE, elsewhere: true })).toContain("Nothing to show yet");
+});
+
+const TERMINAL = { agent: "agent-c", interface: "terminal", wt: "fix", follows: true };
+
+test("a terminal lane follows its transcript as a reader, from the start on every connect", async () => {
+  const { far, state, app } = await begin({ token: "tok", confirmed: true }, { lane: TERMINAL });
+  await far.until(() => state().projects);
+  app.open("p1", "lane-1");
+  const tails = () => far.asked.filter((a) => a.path.startsWith("/p/p1/api/session/tail"));
+  await far.until(() => tails().length === 1);
+  expect(tails()[0].path).toBe("/p/p1/api/session/tail?id=s-1&agent=agent-c&ops=1&from=0&reader=1&wt=fix");
+  expect(far.asked.some((a) => a.path.startsWith("/p/p1/api/chat/events"))).toBe(false);
+  await far.push("/p/p1/api/session/tail", "turn", [{ turn: "u1", op: "open", prompt: "Fix the flaky test" }]);
+  await far.push("/p/p1/api/session/tail", "caught-up", 120);
+  await far.push("/p/p1/api/session/tail", "observation", { running: true });
+  await far.until(() => state().open?.view.running);
+  expect(state().open!.view.loaded).toBe(true);
+  far.drop(1006);
+  await far.until(() => tails().length === 2);
+  expect(tails()[1].path).toContain("from=0");
+  // The replay replaces what was drawn rather than adding to it.
+  await far.push("/p/p1/api/session/tail", "turn", [{ turn: "u1", op: "open", prompt: "Fix the flaky test" }]);
+  await far.until(() => state().open!.view.conv.turns.length === 1 && tails().length === 2);
+  await far.push("/p/p1/api/session/tail", "ended", "gone");
+  await far.until(() => !state().open!.view.running);
+});
+
+test("a terminal lane is never typed into or stopped from the phone", async () => {
+  const { far, state, app } = await begin({ token: "tok", confirmed: true }, { lane: TERMINAL });
+  await far.until(() => state().projects);
+  app.open("p1", "lane-1");
+  await far.until(() => state().open);
+  expect(await app.send("also lint")).toBe(false);
+  await app.stop();
+  expect(far.asked.some((a) => a.method === "POST")).toBe(false);
+});
+
+test("a terminal agent asking in its own terminal reads as needing the person, and only for its lane", async () => {
+  const { far, state, app } = await begin({ token: "tok", confirmed: true }, { lane: TERMINAL });
+  await far.until(() => state().projects);
+  app.open("p1", "lane-1");
+  await far.until(() => far.asked.some((a) => a.path === "/p/p1/api/events"));
+  await far.push("/p/p1/api/events", "terminal.attention", { data: { lane: "lane-1", attention: { id: "a1", kind: "permission" }, revision: 1 } });
+  await far.until(() => state().open?.asking);
+  expect(laneState(undefined, undefined, state().open)).toBe("needs");
+  await far.push("/p/p1/api/events", "terminal.attention", { data: { lane: "other", attention: null, revision: 2 } });
+  expect(state().open?.asking).toBe(true);
+  await far.push("/p/p1/api/events", "terminal.attention.snapshot", { data: { revision: 3, lanes: {} } });
+  await far.until(() => state().open?.asking === false);
 });
 
 test("with no pairing the page says how to get one, and a broken link says so", () => {

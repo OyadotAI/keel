@@ -46,6 +46,10 @@ pub struct Lane {
     /// The conversation is being driven outside this lane, and the lane only follows it.
     #[serde(default)]
     pub elsewhere: bool,
+    /// The window follows this lane's transcript (`/api/session/tail`), so a reader can too. The
+    /// window's rule, published, so a phone needs no rule of its own about which agent is which.
+    #[serde(default)]
+    pub follows: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

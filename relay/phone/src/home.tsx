@@ -1,7 +1,7 @@
 // The second screen: the projects open on the computer and the lanes in each, as inset grouped
 // lists under a large title, each row a status tile, the lane's name and what it is doing.
 import type { ComponentChildren } from "preact";
-import { closedBecause, laneState, type LaneInfo, type Project, type State } from "./controller";
+import { closedBecause, laneState, readOnly, type LaneInfo, type Project, type State } from "./controller";
 import { Icon, Spinner, type IconName } from "./icons";
 import { NOT_YET } from "./words";
 
@@ -20,8 +20,13 @@ export function StateTile({ state }: { state: LaneState | "closed" }) {
 
 /** The short tag a lane the phone cannot open carries; `closedBecause` says the whole reason. */
 function tag(lane: LaneInfo): string {
-  if (lane.interface === "terminal") return "Terminal · open on your computer";
-  return lane.elsewhere ? "Outside Oya Factory · open on your computer" : "Not started · send its first message on your computer";
+  return readOnly(lane) && !(lane.isolated && !lane.wt) ? "Nothing to show yet" : "Not started · send its first message on your computer";
+}
+
+/** Under an open lane's title: what it is doing, and on a terminal lane at rest, that it is one. */
+function line(lane: LaneInfo, state: LaneState): string {
+  if (state !== "idle" || !readOnly(lane)) return STATE_LINE[state];
+  return `${lane.interface === "terminal" ? "Terminal" : "Outside Oya Factory"} · idle`;
 }
 
 function LaneRow({ project, lane }: { project: Project; lane: LaneInfo }) {
@@ -34,7 +39,7 @@ function LaneRow({ project, lane }: { project: Project; lane: LaneInfo }) {
         {state === "needs" ? <StateTile state="needs" /> : <span class="tile closed"><Icon name={lane.interface === "terminal" ? "terminal" : "laptop"} size={18} /></span>}
         <span class="row-text">
           <span class="row-title">{title}</span>
-          <span class={`row-sub${state === "needs" ? " needs" : ""}`}>{state === "needs" ? STATE_LINE.needs : tag(lane)}</span>
+          <span class={`row-sub${state === "needs" ? " needs" : ""}`}>{state === "needs" ? "Waiting for your answer on the computer" : tag(lane)}</span>
         </span>
       </li>
     );
@@ -44,7 +49,7 @@ function LaneRow({ project, lane }: { project: Project; lane: LaneInfo }) {
         <StateTile state={state} />
         <span class="row-text">
           <span class="row-title">{title}</span>
-          <span class={`row-sub ${state}`}>{STATE_LINE[state]}</span>
+          <span class={`row-sub ${state}`}>{line(lane, state)}</span>
         </span>
         <Icon class="chevron" name="forward" size={16} />
       </a>

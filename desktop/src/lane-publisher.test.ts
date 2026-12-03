@@ -51,3 +51,11 @@ test("a project whose daemon is not running is not published, and nothing starts
   await vi.runAllTimersAsync();
   expect(post).not.toHaveBeenCalled();
 });
+
+test("a lane says whether its transcript can be followed, so a phone can open it read-only", () => {
+  const { state } = setup();
+  (state.lanes.b as Record<string, unknown>).known = true;
+  const [b, a] = publishable(state, "/p");
+  expect(b.follows).toBe(true);
+  expect(a.follows).toBe(false);
+});

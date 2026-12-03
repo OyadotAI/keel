@@ -33,6 +33,8 @@ export interface LaneView {
   session?: string;
   /** Why the last turn could not run, in the daemon's words. */
   error?: string;
+  /** A followed lane has said whether its CLI is busy, which beats guessing from the last turn. */
+  observed?: boolean;
 }
 
 export const EMPTY: LaneView = { conv: { turns: [] }, cursor: 0, running: false, loaded: false, asked: [] };
@@ -78,4 +80,37 @@ export function fold(view: LaneView, event: ServerEvent): LaneView {
   const base = view.cursor === 0 ? { ...view, conv: EMPTY.conv } : view;
   const apply = RECORDS[record.event];
   return { ...base, ...apply?.(base, record.data as never), cursor: record.seq };
+}
+
+const lastOpen = (conv: Conversation) => {
+  const last = conv.turns.at(-1);
+  return !!last && !last.closed;
+};
+
+/** What each event of a followed transcript (`/api/session/tail?ops=1`) does to the lane. */
+const FOLLOWED: { [event: string]: Apply | undefined } = {
+  turn: (view, frames: Frame[]) => {
+    const conv = applyFrames(view.conv, withoutSession(frames));
+    return { conv, running: view.observed ? view.running : lastOpen(conv) };
+  },
+  fact: (view, fact: Fact) => ({ conv: applyFact(view.conv, fact) }),
+  observation: (_view, seen: { running?: boolean }) => ({ running: !!seen.running, observed: true }),
+  // The CLI went away: whatever was running is over.
+  ended: (view) => ({ running: false, conv: interrupt(view.conv) }),
+  // No transcript yet (nothing typed in it): a wait, retried by the stream, never an error.
+  fatal: () => ({ loaded: true }),
+};
+
+/** Fold one event from a terminal or outside lane's followed transcript into the lane. */
+export function followed(view: LaneView, event: ServerEvent): LaneView {
+  if (event.event === "caught-up") return { ...view, loaded: true };
+  const apply = FOLLOWED[event.event];
+  if (!apply) return view;
+  let data: unknown = event.data;
+  try {
+    data = JSON.parse(event.data);
+  } catch {
+    // `ended` and `fatal` carry plain words.
+  }
+  return { ...view, ...apply(view, data as never) };
 }

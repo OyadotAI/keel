@@ -1,7 +1,8 @@
-// The third screen: one lane's turns, the cards holding it, and the composer.
+// The third screen: one lane's turns, the cards holding it, and the composer (or, on a terminal
+// lane, the line saying typing happens on the computer).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Card } from "./cards";
-import { laneState, waiting, type Controller, type Open, type State } from "./controller";
+import { laneState, readOnly, waiting, type Controller, type LaneInfo, type Open, type State } from "./controller";
 import { STATE_WORD } from "./home";
 import { Icon, Spinner } from "./icons";
 import { TurnView } from "./turn";
@@ -75,6 +76,17 @@ function Composer({ open, app, online }: { open: Open; app: Controller; online: 
   );
 }
 
+/** In place of the composer on a lane whose agent runs in a terminal: only the computer types. */
+function Watching({ open, lane }: { open: Open; lane: LaneInfo }) {
+  const where = lane.interface === "terminal" ? "Terminal lane" : "Outside Oya Factory";
+  return (
+    <footer class="composer">
+      {open.failed && <p class="failure" role="alert">{open.failed}</p>}
+      <p class="watching"><Icon name={lane.interface === "terminal" ? "terminal" : "laptop"} size={16} />{open.asking ? "Waiting for your answer on the computer" : `${where} · type on the computer`}</p>
+    </footer>
+  );
+}
+
 /** The first card waiting, docked above the composer so its buttons are never under it. */
 function Dock({ open, app }: { open: Open; app: Controller }) {
   const cards = waiting(open);
@@ -133,6 +145,7 @@ export function LaneScreen({ state, app }: { state: State; app: Controller }) {
   const cards = waiting(open);
   const { scroller, scrolled, behind, toBottom } = useFollow([open.view, cards.length]);
   const now = laneState(undefined, undefined, open);
+  const watched = !!info && readOnly(info);
   return (
     <main class="lane">
       <header class="bar">
@@ -144,14 +157,14 @@ export function LaneScreen({ state, app }: { state: State; app: Controller }) {
       </header>
       <div class="turns" ref={scroller} onScroll={scrolled}>
         {!open.view.loaded && <p class="connecting pad" role="status"><Spinner />Reading this lane…</p>}
-        {open.view.loaded && turns.length === 0 && <p class="dim pad">Nothing here yet. Send a message to start.</p>}
+        {open.view.loaded && turns.length === 0 && <p class="dim pad">{watched ? "Nothing here yet. Start it on the computer." : "Nothing here yet. Send a message to start."}</p>}
         {!earlier && turns.length > RECENT_TURNS && <button class="link" onClick={() => setEarlier(true)}>Show earlier</button>}
         {shown.map((turn) => <TurnView key={turn.id} turn={turn} />)}
       </div>
       <div class="lane-foot">
         {behind && <button class="jump" onClick={toBottom}>New activity</button>}
         <Dock open={open} app={app} />
-        <Composer key={open.lane} open={open} app={app} online={state.status.kind === "online"} />
+        {watched ? <Watching open={open} lane={info} /> : <Composer key={open.lane} open={open} app={app} online={state.status.kind === "online"} />}
       </div>
     </main>
   );

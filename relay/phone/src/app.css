@@ -278,6 +278,7 @@ a.row:active { background: var(--fill); }
   display: grid; gap: 6px;
 }
 .composer .failure { padding: 0 8px; }
+.watching { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; font: var(--subhead); color: var(--dim); }
 .compose {
   display: flex; align-items: flex-end; gap: 6px;
   padding: 3px 3px 3px 14px;

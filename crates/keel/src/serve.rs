@@ -1554,11 +1554,21 @@ struct TailQuery {
     ops: Option<String>,
     /// Whose transcript: `claude` (the default, what every older client meant) or `codex`.
     agent: Option<String>,
+    /// `1` for a stream that only watches: a paired phone. The window that has the lane already
+    /// follows the session, and a second follower would run the turn's checks, facts and commit
+    /// twice and end a running turn when the phone locks and its stream drops.
+    reader: Option<String>,
 }
 
 impl TailQuery {
     fn ops(&self) -> bool {
         matches!(self.ops.as_deref(), Some("1" | "true"))
+    }
+
+    /// Whether this stream takes on a session's lifecycle (follower, task memory) at catch-up:
+    /// never for a reader, and never for a session a lane in this daemon is driving.
+    fn drives(&self, owned: bool) -> bool {
+        !owned && !matches!(self.reader.as_deref(), Some("1" | "true"))
     }
 }
 
@@ -1842,7 +1852,9 @@ async fn api_session_tail(
                     && first
                 {
                     replayed_prompt = Some(prompt.clone());
-                } else if let keel_workspace::Kind::Opener { prompt, .. } = &kind {
+                } else if let keel_workspace::Kind::Opener { prompt, .. } = &kind
+                    && query.drives(false)
+                {
                     let (task_repo, task_session, task_provider, task_prompt) = (
                         store.clone(),
                         query.id.clone(),
@@ -1940,7 +1952,9 @@ async fn api_session_tail(
             }
             if first {
                 first = false;
-                if let Some(task_prompt) = replayed_prompt.take() {
+                if let Some(task_prompt) = replayed_prompt.take()
+                    && query.drives(false)
+                {
                     let (task_repo, task_session, task_provider) = (
                         store.clone(),
                         query.id.clone(),
@@ -1985,7 +1999,7 @@ async fn api_session_tail(
                 }
                 // From here, a session nobody in Keel is driving gets the lifecycle a lane's
                 // turn gets. One a lane is driving is that lane's chat task's business.
-                if !watched.owns_session(&query.id) {
+                if query.drives(watched.owns_session(&query.id)) {
                     watched.attach_follower(&query.id);
                     let mut f = match agent {
                         keel_workspace::Follows::Claude => crate::turns::Follower::new(
@@ -3270,6 +3284,7 @@ mod tests {
                 from: 0,
                 ops: Some("1".into()),
                 agent: agent.clone(),
+                reader: None,
             };
             let response =
                 api_session_tail(State(state.clone()), Checkout(repo.clone()), Query(query)).await;
@@ -3283,6 +3298,26 @@ mod tests {
             let text = String::from_utf8_lossy(&body);
             assert!(text.contains("event: fatal"), "{agent:?}: {text}");
         }
+    }
+
+    /// A phone's stream only watches: it starts no follower and writes no task memory, so a
+    /// turn is finished once, by the window that has the lane, and a locked phone ends nothing.
+    #[test]
+    fn a_reader_tail_drives_no_lifecycle() {
+        let query = |reader: Option<&str>| TailQuery {
+            id: "s".into(),
+            cwd: None,
+            from: 0,
+            ops: Some("1".into()),
+            agent: None,
+            reader: reader.map(str::to_owned),
+        };
+        assert!(query(None).drives(false), "the window's stream follows");
+        assert!(
+            !query(None).drives(true),
+            "a lane's own session is its chat task's"
+        );
+        assert!(!query(Some("1")).drives(false), "a reader never follows");
     }
 
     /// A process that went within 5 s of its last write is still ended: "alive" holds until the
