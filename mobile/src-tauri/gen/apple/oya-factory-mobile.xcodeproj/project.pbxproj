@@ -278,8 +278,9 @@
 				PRODUCT_BUNDLE_IDENTIFIER = ai.oya.factory.mobile;
 				PRODUCT_NAME = "Oya Factory";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = arm64;
+				DEVELOPMENT_TEAM = "68267DX5UC";
 			};
 			name = debug;
 		};
@@ -309,8 +310,9 @@
 				PRODUCT_BUNDLE_IDENTIFIER = ai.oya.factory.mobile;
 				PRODUCT_NAME = "Oya Factory";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = arm64;
+				DEVELOPMENT_TEAM = "68267DX5UC";
 			};
 			name = release;
 		};

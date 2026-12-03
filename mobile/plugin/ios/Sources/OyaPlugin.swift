@@ -102,6 +102,6 @@ class OyaPlugin: Plugin, UNUserNotificationCenterDelegate {
 }
 
 @_cdecl("init_plugin_oya")
-func initPlugin() -> Plugin {
+public func initPlugin() -> Plugin {
   return OyaPlugin()
 }

@@ -17,7 +17,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.4.111</string>
 	<key>CFBundleVersion</key>
-	<string>0.4.111</string>
+	<string>0.4.111.2</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
@@ -44,5 +44,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

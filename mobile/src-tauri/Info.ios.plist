@@ -7,5 +7,9 @@
   <string>Oya Factory uses the camera to scan the pairing code on your computer.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Oya Factory connects to your computer on this Wi-Fi to show and steer its lanes.</string>
+  <!-- Export compliance: only Apple's own encryption (WebCrypto in the web view) and plain http to
+       the computer, so the App Store's exemption applies and TestFlight need not ask each build. -->
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
 </dict>
 </plist>

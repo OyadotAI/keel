@@ -76,7 +76,7 @@ prefer Tailscale. Pairing grants full control of a powerful developer tool, incl
 commands, not a read-only dashboard. Do not expose the gateway to the public internet. The
 contract is in [`mobile-api.md`](mobile-api.md).
 
-A third reach, "4G", is built but not in released builds. With it the computer and the phone
+A third reach, "4G", is optional. With it the computer and the phone
 both connect out to a relay Oya runs, and everything between them is end-to-end encrypted: the
 relay can see which computer and phone are connected, their addresses, and the timing and size
 of what passes, and cannot read or alter the content. That promise holds for a client that
@@ -99,6 +99,23 @@ account's own key and can do what the account can: signing out removes it from t
 but does not cancel it, which is done on oyabrowser.com (Dashboard, API keys). Anyone
 holding the key can also read the account's email address and plan. Nothing about an account is sent
 unless you choose 4G and sign in.
+
+## The phone app
+
+The Oya Factory app for iPhone and Android shows and steers the lanes on a computer you paired
+it with, and nothing else. It has no account of its own and sends no analytics or crash reports.
+
+- **What it keeps:** the pairing (the computer's address and the device token that computer
+  issued), your unsent drafts, and whether you have been asked about notifications, in the app's
+  own storage on the phone. Deleting the app removes them; removing the phone in Settings ›
+  Devices on the computer revokes the token.
+- **Camera:** used only while you scan the pairing code. No image is stored or sent.
+- **Local network:** used to reach your computer directly on Wi-Fi or Tailscale.
+- **Notifications:** if you turn them on, the phone's push token goes to your computer, which
+  asks Oya's relay to send a notice when a lane needs you or a turn ends. The notice carries only
+  ids (the kind of event, the project's and the lane's); the app turns them into names it already
+  has, so no project name, lane name or content passes through the relay, Apple or Google. The
+  relay does not store the token. Turning notifications off in the phone's Settings stops them.
 
 ## Sharing diagnostics and questions
 
