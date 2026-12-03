@@ -1761,9 +1761,17 @@ pub async fn answer(
                         crate::permissions::remember(&repo, rule, &scope, session.as_deref())
                     {
                         tracing::warn!("could not remember {rule:?} for {scope}: {why}");
-                        sentry::capture_message(
-                            "an approval rule could not be remembered",
-                            sentry::Level::Error,
+                        // Which of the four ways it fails, never the rule: twenty-six of these
+                        // arrived from one machine with nothing to say which.
+                        let cause = crate::permissions::refusal_kind(&why);
+                        sentry::with_scope(
+                            |s| s.set_tag("cause", cause),
+                            || {
+                                sentry::capture_message(
+                                    "an approval rule could not be remembered",
+                                    sentry::Level::Error,
+                                )
+                            },
                         );
                     }
                 }

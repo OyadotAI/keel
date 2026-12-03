@@ -427,7 +427,52 @@ fn sane(rule: &str) -> bool {
     //
     // `git status` and friends carry an argument, so the first word is what is checked.
     let binary = program.split_whitespace().next().unwrap_or_default();
-    !binary.is_empty() && on_path(binary)
+    !binary.is_empty() && runnable(binary)
+}
+
+/// What the shell runs without a file of that name on `PATH`. A fixed list, so the words a
+/// heredoc was shredded into (`Payments`, `PYEOF`) still fail: `cd` and `export` are no file on
+/// most Linux systems, and nowhere on Windows.
+const SHELL_BUILTINS: &[&str] = &[
+    "cd", "echo", "export", "pwd", "test", "[", "source", "type", "command", "set", "unset",
+    "read", "printf", "true", "false", "exit", "eval", "exec", "wait", "kill", "alias", "ulimit",
+    "umask",
+];
+
+/// Whether a command line starting with `name` can run where Keel runs command lines: a program
+/// on `PATH`, a shell builtin, or — on Windows — a program that ships with Git Bash.
+///
+/// The last is the one that cost a person twenty-six clicks in an hour. Commands run in Git Bash
+/// there (`path::posix_shell`), whose `ls`, `grep`, `cat` and `sed` live in `Git\usr\bin`, and
+/// Git's installer puts only `Git\cmd` on the Windows `PATH`. So "always allow `Bash(grep *)`"
+/// was refused as "not on this machine's PATH", the call was let through once, and the same card
+/// came back for the next `grep`.
+fn runnable(name: &str) -> bool {
+    if on_path(name) || SHELL_BUILTINS.contains(&name) {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        beside_shell(std::path::Path::new(&crate::path::posix_shell()), name)
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Whether `name` is one of the programs installed with the shell at `shell`: Git for Windows
+/// keeps them in `usr\bin`, `bin` and `mingw64\bin` under its root, and `bash.exe` is in one of
+/// the first two. Read from disk; nothing is run.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn beside_shell(shell: &std::path::Path, name: &str) -> bool {
+    // A bare `bash` (nothing found) has no folder to look beside.
+    shell.ancestors().skip(2).take(2).any(|root| {
+        ["usr/bin", "bin", "mingw64/bin"].iter().any(|dir| {
+            let dir = root.join(dir);
+            dir.join(format!("{name}.exe")).is_file() || dir.join(name).is_file()
+        })
+    })
 }
 
 /// Whether a name resolves to an executable on the PATH.
@@ -835,6 +880,19 @@ fn valid_rule(rule: &str) -> bool {
         // refused to store: a hand-added `mcp__…` was dropped on read, silently, and the connector
         // stayed refused however many times you restarted.
         && (rule.starts_with("mcp__") || rule.chars().next().is_some_and(|c| c.is_ascii_uppercase()))
+}
+
+/// Why `remember` refused, as a word safe to report: the text itself quotes the rule.
+pub(crate) fn refusal_kind(why: &str) -> &'static str {
+    if why.contains("PATH") {
+        "not-on-path"
+    } else if why.contains("conversation") {
+        "no-session"
+    } else if why.contains("does not look like") {
+        "invalid-rule"
+    } else {
+        "store"
+    }
 }
 
 /// Store a rule. Shared by the HTTP handler and by an approval answered while the agent waits.
@@ -1260,6 +1318,27 @@ mod tests {
         rules.insert("Bash(make *)".to_string());
         save(&root, &rules).expect("save");
         assert!(load(&root).contains("Bash(make *)"));
+    }
+
+    /// On Windows a command runs in Git Bash, so what Git Bash ships is runnable although the
+    /// Windows `PATH` does not list it; a word that is nowhere is still refused.
+    #[test]
+    fn a_program_that_ships_with_the_shell_or_is_built_into_it_can_have_a_rule() {
+        let git = tempfile::tempdir().unwrap();
+        for dir in ["bin", "usr/bin", "mingw64/bin"] {
+            std::fs::create_dir_all(git.path().join(dir)).unwrap();
+        }
+        std::fs::write(git.path().join("usr/bin/grep.exe"), b"").unwrap();
+        std::fs::write(git.path().join("mingw64/bin/curl.exe"), b"").unwrap();
+        for shell in ["bin/bash.exe", "usr/bin/bash.exe"] {
+            let shell = git.path().join(shell);
+            assert!(beside_shell(&shell, "grep"), "{shell:?}");
+            assert!(beside_shell(&shell, "curl"), "{shell:?}");
+            assert!(!beside_shell(&shell, "PYEOF"), "{shell:?}");
+        }
+        assert!(!beside_shell(std::path::Path::new("bash"), "grep"));
+        assert!(sane("Bash(cd *)") && sane("Bash(export *)"), "builtins");
+        assert!(!sane("Bash(PYEOF *)") && !sane("Bash(Payments *)"));
     }
 
     #[test]
