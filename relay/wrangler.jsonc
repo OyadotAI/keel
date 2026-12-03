@@ -31,6 +31,13 @@
     },
     "prod": {
       "name": "oya-factory-relay",
+      // The address the phone app is tied to (its universal and app links) and every 4G code
+      // carries: a domain of Oya's own, so it never has to move. The workers.dev address stays
+      // reachable for builds made before it.
+      "routes": [{ "pattern": "relay.oyabrowser.com", "custom_domain": true }],
+      // Kept on: 0.4.111 dials oya-factory-relay.mk-c73.workers.dev, compiled in. Turning it off
+      // (wrangler's default once a route is set) cuts every installed 0.4.111 off from 4G.
+      "workers_dev": true,
       "vars": { "OYA_API": "https://oyabrowser.com" },
       // A computer dials once and again after a drop; twenty a minute from one address is not one.
       "ratelimits": [{ "name": "DIALS", "namespace_id": "7787002", "simple": { "limit": 20, "period": 60 } }],

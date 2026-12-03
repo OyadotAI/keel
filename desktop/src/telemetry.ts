@@ -24,12 +24,25 @@ export function report(error: unknown, tags: Props = {}, level: "error" | "warni
 export const telemetryStatus = () => invoke<TelemetryStatus>("telemetry_status");
 export const setTelemetry = (crashes: boolean, usage: boolean) => invoke<TelemetryStatus>("telemetry_set", { crashes, usage });
 
+/**
+ * Messages the browser raises that are not failures. A ResizeObserver whose layout settles over
+ * two frames rather than one is told so as an "error" event, and nothing is lost: the observer is
+ * called again on the next frame. Reported, it reads as a crash in the page that never happened.
+ */
+const NOT_FAILURES = [/^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/];
+
+/** Whether an uncaught error is one worth reporting. */
+export function worthReporting(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return !NOT_FAILURES.some((pattern) => pattern.test(text));
+}
+
 /** Every uncaught error and unhandled rejection in the page, once per distinct message per session. */
 export function watchErrors(): void {
   const sent = new Set<string>();
   const once = (error: unknown, kind: string) => {
     const key = error instanceof Error ? error.message : String(error);
-    if (sent.has(key) || sent.size > 50) return;
+    if (!worthReporting(error) || sent.has(key) || sent.size > 50) return;
     sent.add(key);
     report(error, { kind });
   };

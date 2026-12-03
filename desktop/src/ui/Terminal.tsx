@@ -180,6 +180,14 @@ export function Terminal({ lane, agent = false, hidden = false, onExit, onTitle 
       const current = useStore.getState().lanes[lane];
       const params = new URLSearchParams();
       if (wt) params.set("wt", wt);
+      // Measured before the process starts, so its first prompt is drawn for this panel: a shell
+      // started at 80×24 and told its real size afterwards drew its prompt at the bottom of a
+      // short panel, with empty rows above it, on every new tab.
+      if (host.current.offsetWidth) {
+        fit.fit();
+        params.set("cols", String(term.cols));
+        params.set("rows", String(term.rows));
+      }
       if (agent && current?.session) {
         params.set("agent", current.agent);
         params.set("session", current.session);

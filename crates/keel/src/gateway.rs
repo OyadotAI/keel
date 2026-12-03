@@ -469,6 +469,10 @@ impl Gateway {
                 self.clone(),
                 remote_guard,
             ))
+            // Outside the guard, so a refused phone is reported as well as a failed one: the
+            // route pattern and the status, never the path, which names a project, or the body.
+            // Without it a phone on Wi-Fi or Tailscale could fail every request and nothing said.
+            .layer(axum::middleware::from_fn(crate::serve::report_failures))
             .with_state(self.clone())
     }
 

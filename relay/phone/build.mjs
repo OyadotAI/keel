@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, "..", "public");
+/** `--app`: the build the phone app bundles (`mobile/dist`, opened as `index.html`), rather than
+ *  the one the relay and the gateway serve at `/pair`. Same source, same budget. */
+const app = process.argv.includes("--app");
+const out = app ? join(here, "..", "..", "mobile", "dist") : join(here, "..", "public");
 /** The most the script and styles together may weigh, gzipped. */
 const BUDGET = 60 * 1024;
 /** What of the desktop app this page is built from, and nothing else of it. */
@@ -38,7 +41,7 @@ const result = await build({
 const outputs = Object.keys(result.metafile.outputs);
 const named = (suffix) => "/" + relative(out, join(here, "..", outputs.find((file) => file.endsWith(suffix)))).replaceAll("\\", "/");
 const page = readFileSync(join(here, "pair.html"), "utf8").replace("__JS__", named(".js")).replace("__CSS__", named(".css"));
-writeFileSync(join(out, "pair.html"), page);
+writeFileSync(join(out, app ? "index.html" : "pair.html"), page);
 
 const strays = Object.keys(result.metafile.inputs).filter((input) => input.startsWith("../") && !SHARED.some((allowed) => allowed.test(input)));
 if (strays.length) throw new Error(`The phone page may not be built from: ${strays.join(", ")}`);

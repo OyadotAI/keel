@@ -76,6 +76,26 @@ pub struct TermQuery {
     /// The terminal's colours, `light` or `dark`: Claude Code is started in the matching theme,
     /// because it paints for its own theme and never asks the terminal (Codex and agy do).
     theme: Option<String>,
+    /// The size the page measured before connecting. A shell started at another size draws its
+    /// first prompt for that screen: started at 24 rows in a 9-row panel, the prompt landed at
+    /// the bottom of the panel with empty rows above it on every new tab.
+    cols: Option<u16>,
+    rows: Option<u16>,
+}
+
+/// What a terminal starts at when the page did not say: the classic 80×24.
+const DEFAULT_SIZE: (u16, u16) = (80, 24);
+/// The smallest and largest grid accepted from a page; anything outside is not a measurement.
+const SMALLEST: u16 = 2;
+const LARGEST: u16 = 1000;
+
+/// The starting size, from what the page measured where it is plausible.
+fn starting_size(cols: Option<u16>, rows: Option<u16>) -> (u16, u16) {
+    let fits = |n: u16| (SMALLEST..=LARGEST).contains(&n);
+    match (cols, rows) {
+        (Some(c), Some(r)) if fits(c) && fits(r) => (c, r),
+        _ => DEFAULT_SIZE,
+    }
 }
 
 /// The close code that says "this conversation is open in another process": the page shows
@@ -113,6 +133,7 @@ pub async fn ws(
     axum::extract::Query(q): axum::extract::Query<TermQuery>,
 ) -> Response {
     // no-blocking: a WebSocket upgrade; the PTY runs in its own task and threads.
+    let size = starting_size(q.cols, q.rows);
     let launch = match (q.agent, q.session) {
         (Some(agent), Some(session)) if plausible_session(&session) => Launch::Agent {
             agent,
@@ -163,7 +184,7 @@ pub async fn ws(
                     return;
                 }
             }
-            session(socket, checkout.to_string(), launch).await
+            session(socket, checkout.to_string(), launch, size).await
         })
 }
 
@@ -205,7 +226,7 @@ fn foreground(pid: i32) -> Option<String> {
     program_name(&String::from_utf8_lossy(&out.stdout))
 }
 
-async fn session(socket: WebSocket, cwd: String, launch: Launch) {
+async fn session(socket: WebSocket, cwd: String, launch: Launch, size: (u16, u16)) {
     use futures_util::{SinkExt, StreamExt};
     let (mut sender, mut receiver) = socket.split();
 
@@ -214,7 +235,7 @@ async fn session(socket: WebSocket, cwd: String, launch: Launch) {
 
     // The pty master is Send but not Sync, so it cannot live in an async task that awaits. One
     // owning thread holds it, reads from it, and applies commands; the async side only moves bytes.
-    let spawned = std::thread::spawn(move || pty_thread(&cwd, launch, out_tx, cmd_rx));
+    let spawned = std::thread::spawn(move || pty_thread(&cwd, launch, size, out_tx, cmd_rx));
 
     let mut pump = tokio::spawn(async move {
         while let Some(msg) = out_rx.recv().await {
@@ -362,13 +383,14 @@ const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 fn pty_thread(
     cwd: &str,
     launch: Launch,
+    (cols, rows): (u16, u16),
     out: tokio::sync::mpsc::Sender<Out>,
     cmds: std::sync::mpsc::Receiver<Cmd>,
 ) {
     let pty = NativePtySystem::default();
     let Ok(pair) = pty.openpty(PtySize {
-        rows: 24,
-        cols: 80,
+        rows,
+        cols,
         pixel_width: 0,
         pixel_height: 0,
     }) else {
@@ -731,6 +753,17 @@ fn pty_thread(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A shell starts at the size the page measured, so its first prompt is drawn for the panel
+    /// it is in; a size that is not a measurement falls back to 80×24.
+    #[test]
+    fn a_terminal_starts_at_the_size_the_page_measured() {
+        assert_eq!(starting_size(Some(120), Some(9)), (120, 9));
+        assert_eq!(starting_size(None, None), DEFAULT_SIZE);
+        assert_eq!(starting_size(Some(120), None), DEFAULT_SIZE);
+        assert_eq!(starting_size(Some(0), Some(9)), DEFAULT_SIZE);
+        assert_eq!(starting_size(Some(120), Some(60_000)), DEFAULT_SIZE);
+    }
 
     /// What `ps -o comm=` actually prints, on both platforms and for a login shell.
     /// A conversation is live while any terminal holds it, and not after the last lets go.
