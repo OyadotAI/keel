@@ -619,6 +619,50 @@ fn an_upgrade_passes_bytes_both_ways_with_the_token_swapped() {
 }
 
 /// However the app goes, the gateway goes with it: nothing is left listening for phones.
+/// A request on the network cannot call itself a relayed session. The mark that says so decides
+/// which reach a token is good for and what a pairing shows for confirmation, so one sent from
+/// the Wi-Fi must be dropped: with it honoured, this phone's own token would be refused here.
+#[test]
+fn a_network_request_cannot_claim_to_be_a_relayed_session() {
+    let g = gateway("lan", &[]);
+    let (token, _) = pair(&g);
+    let mut socket = TcpStream::connect(g.outer).expect("the gateway's network port");
+    write!(
+        socket,
+        "GET /api/projects HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {token}\r\n\
+         x-keel-relay-session: 123456\r\nConnection: close\r\n\r\n",
+        g.outer
+    )
+    .unwrap();
+    let mut answer = String::new();
+    let _ = socket.read_to_string(&mut answer);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    // And a code redeemed with the mark pairs an ordinary device: nothing waits to be confirmed.
+    let code = begin(&g);
+    let body = format!(r#"{{"code":"{code}","device_name":"Marked"}}"#);
+    let mut socket = TcpStream::connect(g.outer).unwrap();
+    write!(
+        socket,
+        "POST /api/pair/complete HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\n\
+         x-keel-relay-session: 000000\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        g.outer,
+        body.len()
+    )
+    .unwrap();
+    let mut answer = String::new();
+    let _ = socket.read_to_string(&mut answer);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    let view = json(&app(&g, "GET", "/api/gateway", "").1);
+    let marked = view["devices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["name"] == "Marked");
+    let marked = marked.expect("the device paired");
+    assert!(marked["confirm"].is_null(), "{marked}");
+    assert_ne!(marked["relay"], true, "{marked}");
+}
+
 #[test]
 fn the_gateway_dies_with_its_stdin() {
     let mut g = gateway("lan", &[]);

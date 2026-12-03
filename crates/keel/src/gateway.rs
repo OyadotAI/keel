@@ -507,7 +507,8 @@ impl Gateway {
             }
         };
         let (stop, stopped) = oneshot::channel::<()>();
-        let app = self.remote();
+        // A socket from the network is never a relayed session, whatever it says of itself.
+        let app = self.remote().layer(axum::middleware::from_fn(unrelayed));
         tokio::spawn(accept(listener, app, stopped));
         Ok(Open {
             target: Target::Listen(addr),
@@ -705,6 +706,18 @@ fn forwarded(path: &str) -> Option<(&str, &str)> {
     let after = path.strip_prefix("/p/")?;
     let slash = after.find('/')?;
     Some((&after[..slash], &after[slash..]))
+}
+
+/// Removes the mark of a relayed session from a request that arrived on the network listener.
+///
+/// The mark is a header (`pair::RELAY_SESSION`) that `session.rs` sets on every relayed request
+/// and that decides which reach a token or a code is good for, and what confirmation code a
+/// pairing shows. A phone's own copy is dropped inside a session; without this, anything on the
+/// Wi-Fi or the tailnet could send one and be taken for a relayed phone.
+async fn unrelayed(mut req: Request, next: Next) -> Response {
+    // no-blocking: removes a header.
+    req.headers_mut().remove(pair::RELAY_SESSION);
+    next.run(req).await
 }
 
 /// A phone's door: a paired device's token, except to redeem the code that earns one.
