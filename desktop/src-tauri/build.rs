@@ -8,6 +8,7 @@ fn main() {
         "open_project",
         "close_project",
         "stop_all",
+        "gateway",
         "scratch_dir",
         "projects_dir",
         "in_workspace",

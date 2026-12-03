@@ -11,7 +11,7 @@ help:
 build:
 	cargo build
 
-check: website-test packaging-test fmt lint test desktop-test
+check: website-test packaging-test fmt lint test desktop-test relay-test
 
 # The landing page is buildless; validate its public contracts without installing dependencies.
 website-test:
@@ -30,13 +30,26 @@ lint:
 test:
 	cargo test
 
-.PHONY: desktop-test dev
+.PHONY: desktop-test dev relay-test relay-e2e
 
 # The cross-platform app (desktop/, Tauri). Type-checked, its reducer tested, and bundled — the
 # bundle is what the 400 KB budget is measured on. Installs its own dependencies the first time.
 desktop-test:
 	cd desktop && pnpm install --frozen-lockfile --silent && pnpm exec tsc --noEmit && pnpm lint && pnpm test && pnpm test:runtime && pnpm runtime:build && pnpm runtime:stage && pnpm build && pnpm budget
 	packaging/sidecar.sh && cd desktop/src-tauri && cargo fmt -- --check && cargo test --quiet
+
+# The relay Worker ("4G"): its types, and its tests inside workerd with a real Durable Object.
+relay-test:
+	cd relay && pnpm install --frozen-lockfile --silent && pnpm check && pnpm test
+
+# The real Worker and the real gateway together, outside the gate: it starts `wrangler dev`.
+RELAY_E2E_PORT ?= 8799
+relay-e2e:
+	cd relay && pnpm install --frozen-lockfile --silent
+	cd relay && { pnpm exec wrangler dev --port $(RELAY_E2E_PORT) --ip 127.0.0.1 --var PLAN_CHECK:off > /dev/null 2>&1 & \
+	relay=$$!; trap 'kill $$relay 2>/dev/null' EXIT; \
+	for i in $$(seq 1 60); do nc -z 127.0.0.1 $(RELAY_E2E_PORT) 2>/dev/null && break; sleep 0.5; done; \
+	KEEL_RELAY_E2E=127.0.0.1:$(RELAY_E2E_PORT) cargo test -p keel --test relay real_relay -- --ignored; }
 
 # The desktop app with a live reload, against a daemon built from this tree.
 # A development build has its own identity, so its storage, window and data never touch the

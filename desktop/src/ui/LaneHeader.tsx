@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { AGENT_NAME, useStore } from "../store";
 import { Floating } from "./Menu";
 import { Icon } from "./icons";
+import { openSettings } from "./settings/open";
+import "./settings/Devices.css";
 import { AgentMark } from "./AgentMark";
 import { Dialog, restoreFocus } from "./kit";
 import { label } from "../keys";
@@ -78,6 +80,10 @@ export function LaneHeader({ lane, toggleShell, shell }: { lane: string; toggleS
       </div>
       <UpdateButton />
       <LaneViewSwitch lane={lane} />
+      {/* Words, not an icon alone: a bare phone glyph in a row of glyphs told nobody what it did. */}
+      <button className="pair-phone" title="Use Oya Factory from your phone" onClick={() => openSettings("devices")}>
+        <Icon name="phone" size={14} />Pair phone
+      </button>
       <button className="ghost shell-toggle" aria-pressed={shell} aria-label={shell ? "Close the terminal" : "Open a terminal"} title={`Terminal (${label({ key: "j" })})`} onClick={toggleShell}>
         <Icon name="terminal" />
       </button>

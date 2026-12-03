@@ -1068,6 +1068,9 @@ dependencies = [
  "clap",
  "futures-util",
  "getrandom 0.3.4",
+ "hostname",
+ "hyper",
+ "hyper-util",
  "ignore",
  "keel-generator",
  "keel-harness",
@@ -1080,7 +1083,9 @@ dependencies = [
  "notify",
  "open",
  "portable-pty",
+ "qrcode",
  "reqwest",
+ "ring",
  "sentry",
  "serde",
  "serde_json",
@@ -1089,6 +1094,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-stream",
+ "tokio-tungstenite",
  "tower-service",
  "tracing",
  "tracing-subscriber",
@@ -1662,6 +1668,12 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quinn"
@@ -2578,8 +2590,12 @@ checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
 dependencies = [
  "futures-util",
  "log",
+ "rustls 0.23.43",
+ "rustls-pki-types",
  "tokio",
+ "tokio-rustls",
  "tungstenite",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -2726,6 +2742,8 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.9.5",
+ "rustls 0.23.43",
+ "rustls-pki-types",
  "sha1",
  "thiserror 2.0.20",
 ]

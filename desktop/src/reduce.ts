@@ -5,7 +5,9 @@
 // touches and the one block or call inside it, and nothing else. A view subscribed to one block
 // re-renders when that block changes and never because a sibling did — which is the whole of what
 // made the Swift transcript slow while a reply streamed.
-import type { CheckEvidence } from "./delivery";
+// From the model and not the folder's entry file: the phone page (relay/phone) folds with this reducer too,
+// and the entry file would bring React and the store with it.
+import type { CheckEvidence } from "./delivery/model";
 
 /// `you` is what the person typed while the turn ran, which joined it as the CLI's mid-turn input does.
 export type StepKind = "say" | "think" | "you" | "notice";

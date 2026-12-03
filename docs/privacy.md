@@ -68,10 +68,37 @@ names. Contributors must preserve that boundary and review any new event propert
 
 ## Network access to the daemon
 
-Loopback is the default. Optional pairing can enable LAN or Tailscale access, authenticated with
-paired-device bearer tokens. A plain LAN connection is not an encrypted transport; prefer
-loopback or a trusted encrypted tunnel. Pairing grants access to a powerful developer tool,
-not a read-only dashboard. Do not expose the daemon directly to the public internet.
+Loopback is the default, and a project's daemon never listens anywhere else. A phone paired in
+Settings › Devices reaches the app through one gateway, on Tailscale or the local network, and
+only while a device is paired or a pairing code is on screen. Each device holds its own bearer
+token and can be revoked. A plain local-network connection is not an encrypted transport;
+prefer Tailscale. Pairing grants full control of a powerful developer tool, including running
+commands, not a read-only dashboard. Do not expose the gateway to the public internet. The
+contract is in [`mobile-api.md`](mobile-api.md).
+
+A third reach, "4G", is built but not in released builds. With it the computer and the phone
+both connect out to a relay Oya runs, and everything between them is end-to-end encrypted: the
+relay can see which computer and phone are connected, their addresses, and the timing and size
+of what passes, and cannot read or alter the content. That promise holds for a client that
+verifies the computer's key from the pairing link; a client whose code the relay itself serves
+would depend on trusting the relay. The first client is such a page (the relay serves it at
+`/pair`). It runs under a content policy that allows only the files in the deploy, but whoever
+controls that deploy could serve script that uses a paired phone's access, including running
+commands on the computer; a native app would not have this limit, and removing the phone in
+Settings › Devices ends its access. For the same reason a phone paired through the relay does
+nothing until it is confirmed on the computer, where both screens show a code taken from the
+encrypted session: the pairing link opens a page the relay serves, so redeeming it proves only
+that someone saw the link.
+
+4G is paid for through an Oya account, so using it means signing in. Sign-in opens
+oyabrowser.com in your browser and returns that account's API key to Oya Factory, which keeps
+it in the system keychain and nowhere else. The key is shown to the relay when the computer
+connects and every fifteen minutes after, so the relay can ask oyabrowser.com what plan the
+account is on; the relay uses it for that request and does not store or log it. It is the
+account's own key and can do what the account can: signing out removes it from this computer
+but does not cancel it, which is done on oyabrowser.com (Dashboard, API keys). Anyone
+holding the key can also read the account's email address and plan. Nothing about an account is sent
+unless you choose 4G and sign in.
 
 ## Sharing diagnostics and questions
 

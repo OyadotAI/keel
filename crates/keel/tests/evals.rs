@@ -686,15 +686,33 @@ fn eval_16_a_session_rule_does_not_leak_to_another_conversation() {
     );
 }
 
-/// 17. Non-negotiable #10: Keel refuses to leave loopback until something is paired.
+/// 17. Non-negotiable #10: a project's daemon never leaves loopback, whatever is stored.
 ///
-/// The check is at the bind, not in the settings UI, so a hand-edited `state.json` cannot open a
-/// port either.
+/// It used to follow the `bind` preference once a device was paired. Phones reach a project
+/// through the gateway now (`tests/gateway.rs`), so the daemon is given the state that once
+/// opened it — `bind=lan` and a paired device, in a home of its own — and must stay shut. It
+/// must not route pairing either: a phone forwarded to a daemon arrives from loopback as the
+/// app, and could have paired further phones through the daemon's own stream tunnel.
 #[test]
-fn eval_17_nothing_is_served_off_loopback_until_a_device_is_paired() {
-    let (_repo, port, mut daemon) = project(&[("Makefile", "check:\n\ttrue\n")]);
-    let lan = lan_address();
-    let reachable = lan.is_some_and(|ip| {
+fn eval_17_a_daemon_is_never_served_off_loopback_and_does_not_pair() {
+    let home = tempfile::tempdir().expect("a home");
+    let keel = home.path().join(".keel");
+    std::fs::create_dir_all(&keel).expect("state folder");
+    std::fs::write(keel.join("state.json"), r#"{"bind":"lan"}"#).expect("state");
+    let device = r#"{"devices":[{"id":"a","name":"Phone","token_sha256":"00","issued":"1"}]}"#;
+    std::fs::write(keel.join("paired.json"), device).expect("a paired device");
+    let repo = tempfile::tempdir().expect("a project");
+    let port = free_port();
+    let mut daemon = with_window_token(
+        Command::new(env!("CARGO_BIN_EXE_keel"))
+            .arg("serve")
+            .arg(repo.path())
+            .args(["--port", &port.to_string()])
+            .env("KEEL_HOME", home.path())
+            .env("KEEL_PERMISSIONS_DIR", permission_test_storage()),
+    );
+    wait_for_daemon(port);
+    let reachable = lan_address().is_some_and(|ip| {
         std::net::TcpStream::connect_timeout(
             &std::net::SocketAddr::new(ip, port),
             Duration::from_millis(500),
@@ -702,13 +720,19 @@ fn eval_17_nothing_is_served_off_loopback_until_a_device_is_paired() {
         .is_ok()
     });
     let loopback = get(port, "/api/state").is_some();
+    let lists_devices = get(port, "/api/pair/devices").is_some();
+    let tunnelled = get(port, "/api/stream?path=/api/pair/devices").is_some();
     stop_daemon(&mut daemon);
 
     assert!(loopback, "the daemon was not reachable on loopback at all");
     assert!(
         !reachable,
-        "the daemon answered on this machine's network address with nothing paired — the whole \
-         repository, its sessions and its credentials, to anyone on the network"
+        "the daemon answered on this machine's network address — the whole repository, its \
+         sessions and its credentials, to anyone on the network"
+    );
+    assert!(
+        !lists_devices && !tunnelled,
+        "a project's daemon still routes pairing"
     );
 }
 
@@ -1211,7 +1235,7 @@ fn serve(dir: &std::path::Path, port: u16) -> Child {
 }
 
 /// What the app hands its daemon on stdin. Answering a card or trusting a project is the
-/// window's alone (`pair::PERSON_ONLY`), so the evals speak as the window, as a person would.
+/// window's alone (`pair::TOKENLESS` lists what is not), so the evals speak as the window, as a person would.
 const WINDOW_TOKEN: &str = "eval-window-token-0123456789abcdef0123456789";
 
 /// Starts the daemon the way the app does: the token first, and the pipe held open for its life.

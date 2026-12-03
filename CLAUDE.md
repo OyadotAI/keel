@@ -235,10 +235,15 @@ These are enforced by tests. Changing any of them is a deliberate decision, not 
 9. **"Allow once, this session" means that session.** `session_rules` is keyed by conversation, and
    a session-scoped rule with no conversation to belong to is refused rather than made global.
    Project rules and trust stay shared, because those are decisions about the repository.
-10. **Off-loopback requires a paired device.** Loopback stays unauthenticated — the `keel approve`
-    hook and the local app depend on it — but any other address demands a bearer token, and Keel
-    refuses to bind beyond 127.0.0.1 at all until something is paired. The check is at the bind,
-    not in the settings UI, so a hand-edited `state.json` cannot open a port either.
+10. **Off-loopback requires a paired device, or a pairing code the person just asked for.** A
+    project's daemon never leaves loopback at all: it binds 127.0.0.1 whatever `state.json` says,
+    `pair::guard` refuses any other peer, and it routes no pairing. The gateway (`keel gateway`,
+    `gateway.rs`) is the one listener a network reaches, and only while the reach is on *and* a
+    device is paired or a code is pending (120 s) — the code's window is what makes a first
+    pairing possible. Its loopback routes need the app's token, because the agent is on loopback
+    too and must not pair itself a phone. The decision is made where the socket is opened
+    (`gateway::wanted`), not in the settings UI, so a hand-edited `state.json` opens nothing.
+    Tests: `tests/gateway.rs`, `pair::tests::a_daemon_refuses_every_peer_off_loopback`, eval 17.
 11. **One turn per lane, one writer per working tree.** `AppState::claim`, in the daemon — not a
     client. Both were kept in one window's Swift array and neither survived a second window, which
     the tear-off-a-tab gesture produces on purpose. A terminal `claude` (or `codex`, or `agy`) is a writer too: a busy
@@ -268,6 +273,66 @@ whole native side: it starts a daemon per project on a free port the first time 
 used, ties each one to itself, and hands the page `{port, token}`. One daemon per project rather
 than one for all: a daemon's state — claims, the dev server, the watchers — is one project's, and
 several side by side change nothing inside any of them.
+
+**A phone reaches all of them through one gateway.** `keel gateway` is started once by the app
+(`desktop/src-tauri/src/gateway.rs`) on a port that stays the same across launches (7787), tied
+to the app by its stdin like a daemon — and that pipe also carries the open projects with each
+daemon's token, which is why the registry is not an HTTP route. A paired phone lists the open
+projects and is forwarded to one at `/p/<id>/…` (`gateway/proxy.rs`), with its own token swapped
+for the daemon's app token. Settings › Devices is its UI, and `docs/mobile-api.md` its contract.
+
+**"4G" is the same gateway dialling out.** With that reach the gateway opens no port: it keeps
+one WebSocket to the relay in `relay/` (a Cloudflare Worker, one Durable Object per computer),
+under the same rule as a listener — only while a device is paired or a code is pending
+(`gateway::wanted` returns `Target::Relay`). Each phone the relay announces is a sealed session
+(`gateway/seal.rs`: a signed P-256 exchange pinned by the pairing link, then AES-256-GCM with a
+counter), and each stream in it is a real HTTP connection over an in-memory pipe to the
+gateway's own network router (`gateway/session.rs`) — so a relayed phone lives under exactly
+the rules a Wi-Fi one does, because the router cannot tell them apart. The relay sees who and
+how much, never what passes between a phone and the computer: `tests/relay.rs` keeps a copy of everything a stand-in relay carries and
+looks for a token, a prompt and a path in it. **A phone paired through the relay is confirmed on
+the computer before it can do anything** (`Device.confirm`): the pairing link opens a page the
+relay serves, so redeeming it proves only that someone saw it, and the two screens show a code
+from the session's own transcript to tell the person's phone from whoever got there first. A
+token and a code work only on the reach they were made for (`pair::RELAY_SESSION`). The reach exists only for a gateway started with
+`--relay`, which the shell passes from `KEEL_RELAY_URL`; `release.yml` does not set it, so
+release builds draw no 4G until sign-in and the plan check (`relay/src/plan.ts`, decided on the
+relay because the app is open source) are built. `make relay-e2e` runs the real Worker.
+
+**4G is the one paid thing, and the relay is where that is decided** (`relay/src/plan.ts`),
+because a check in an open-source app is a check its reader can delete. The gateway signs in to
+the person's oyabrowser.com account with the flow Oya Browser uses, unchanged on that server
+(`gateway/account.rs`: a loopback callback, a one-use code, `POST /api/pairing/claim`), keeps
+the account's key in the system keychain and nowhere else, and presents it to the relay in
+`X-Oya-Account-Key` on the dial and again every fifteen minutes as a text frame. The relay asks
+`/api/auth/whoami` each time and keeps the key nowhere, so a hibernated Durable Object holds
+only how long the last answer is good for. **An outage is `unchecked`, never `no-plan`**: a
+paying person's phones must not be paused because a server did not answer. With nobody signed
+in the gateway does not dial at all. That key is the account's own and can do what the account
+can; a scoped, short-lived token from oyabrowser.com is the follow-up that would retire it.
+The header's name ends in `key` because Cloudflare's tail and trace events redact a header
+only when its name says it is one. A released gateway dials the relay it was compiled with and
+no other (`main.rs`), since the key goes to whatever `--relay` names and anything on the machine
+can start the binary: **`KEEL_RELAY_URL` must be set for the daemon's build as well as the
+shell's** when 4G is released. `PLAN_CHECK: "off"` is written in no configuration: `pnpm dev`
+and `make relay-e2e` pass it on the command line, and it is ignored wherever `OYA_API` is set.
+Still to do before any deploy: a per-address rate limit on `/c/`, which today lets anyone who
+mints a rendezvous id test an account key against oyabrowser.com from Cloudflare's addresses.
+
+**The first phone client is a page the relay serves** (`relay/phone/`, Preact, built by
+`phone/build.mjs` into `relay/public/` under a 60 KB budget, served at `/pair` with a content
+policy that allows only its own files). It folds a lane's journal with the desktop's own
+reducer (`desktop/src/reduce.ts`, imported, never copied; the build fails if it pulls anything
+else of the desktop in), so a turn reads the same on both screens, and it names no agent: a test
+greps for one. Two things exist in the daemon because a second screen needs them, and both are
+the rule for any future client. **Lanes are the window's**, so the window publishes them
+(`lane-publisher.ts` → `POST /api/lanes`, kept in memory by `lanes.rs`) and a phone reads
+`GET /api/lanes`. **`/api/approve/poll` takes what it returns**, which is right for one window
+and strands a card between two screens, so every card is queued through `approve::enqueue`, a
+second screen reads `GET /api/approve/open`, and `Withdraw` says `withdrawn` for an answered
+card too, which is what removes it from the screen that did not answer. `seal.rs` writes
+`relay/phone/test/vectors.json` and both sides test against it; `make relay-e2e` also runs the
+page's code against the real gateway through the real Worker.
 
 **The daemon dies with the app through its stdin.** `--exit-on-stdin-eof`: the app holds the
 write end of a pipe and the kernel closes it however the app dies — ⌘Q, a crash, a force quit,

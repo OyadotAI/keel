@@ -35,6 +35,7 @@
     "allow-self-update",
     "allow-close-project",
     "allow-stop-all",
+    "allow-gateway",
     "allow-scratch-dir",
     "allow-projects-dir",
     "allow-in-workspace",

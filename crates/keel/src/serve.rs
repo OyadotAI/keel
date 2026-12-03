@@ -1260,7 +1260,12 @@ async fn serve(state: AppState, port: u16) -> Result<()> {
             get(crate::plugins::refresh_marketplaces),
         )
         .route("/api/approve/ask", axum::routing::post(crate::approve::ask))
+        .route(
+            "/api/lanes",
+            get(crate::lanes::list).post(crate::lanes::publish),
+        )
         .route("/api/approve/poll", get(crate::approve::poll))
+        .route("/api/approve/open", get(crate::approve::open))
         .route(
             "/api/approve/answer",
             axum::routing::post(crate::approve::answer),
@@ -1331,22 +1336,12 @@ async fn serve(state: AppState, port: u16) -> Result<()> {
         .route("/api/open", axum::routing::post(crate::connect::open_repo))
         .route("/api/browse", get(crate::connect::browse))
         .route("/api/browse-files", get(crate::connect::browse_files))
-        .route("/api/pair/begin", axum::routing::post(crate::pair::begin))
-        .route(
-            "/api/pair/complete",
-            axum::routing::post(crate::pair::complete),
-        )
-        .route("/api/pair/devices", get(crate::pair::devices))
-        .route(
-            "/api/pair/devices/{id}",
-            axum::routing::delete(crate::pair::revoke),
-        )
         .route(
             "/api/project/new",
             axum::routing::post(crate::project::create),
         )
-        // Every request passes this, and for the loopback callers that are the only ones today
-        // it is one `is_loopback()` and nothing else.
+        // Every request passes this. Pairing is not routed here at all: it lives on the gateway
+        // (`gateway.rs`), because a phone forwarded to a daemon arrives from loopback as the app.
         .layer(axum::middleware::from_fn(crate::pair::guard))
         .layer(axum::middleware::from_fn(report_failures))
         .layer(axum::middleware::from_fn(crate::events::after_mutation))
@@ -1360,13 +1355,13 @@ async fn serve(state: AppState, port: u16) -> Result<()> {
     // A trusted project keeps Keel's own team, skills and suggested plugins current on its own.
     crate::setup::watch(state);
 
-    let (ip, reach) = bind_address();
-    let addr = SocketAddr::from((ip, port));
+    // Loopback, whatever any preference says: a phone reaches a project through the gateway.
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .with_context(|| format!("binding {addr} (is another keel already running?)"))?;
 
-    println!("\n  Keel — {url}{reach}\n  Ctrl-C to stop\n");
+    println!("\n  Keel — {url}\n  Ctrl-C to stop\n");
 
     // `ConnectInfo` is what lets the guard tell a loopback caller from a stranger. Without it the
     // guard cannot answer its only question, so this is not an optional flourish.
@@ -1382,7 +1377,7 @@ async fn serve(state: AppState, port: u16) -> Result<()> {
 /// The desktop app's webview, and only it, may read responses from another origin
 /// ([`crate::pair::APP_ORIGINS`]). Echoing those exact origins — never `*` — is what lets it read
 /// the answers without letting an ordinary web page in a browser do the same.
-async fn cors(
+pub(crate) async fn cors(
     req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
@@ -1433,7 +1428,7 @@ async fn cors(
 /// The matched route *pattern* travels, never the concrete path — `/api/pair/devices/{id}` would
 /// otherwise carry a device id — and the body never travels at all, because a handler's message
 /// quotes paths, branch names and the person's own text.
-async fn report_failures(
+pub(crate) async fn report_failures(
     req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
@@ -1465,37 +1460,6 @@ async fn report_failures(
         );
     }
     response
-}
-
-/// Where to listen, and what to say about it.
-///
-/// Off-loopback requires a paired device. The check is here rather than in the settings UI because
-/// this is the last point before a socket exists: a hand-edited `state.json`, a stale file copied
-/// between machines, or a future caller that forgets to ask all arrive here, and all of them must
-/// end up on 127.0.0.1 rather than on the network.
-fn bind_address() -> (Ipv4Addr, String) {
-    let mode = crate::prefs::Prefs::load().bind.unwrap_or_default();
-    if mode.is_empty() || mode == "loopback" {
-        return (Ipv4Addr::LOCALHOST, String::new());
-    }
-    if !crate::pair::any_paired() {
-        println!("\n  Not listening beyond this machine: no device is paired yet.");
-        return (Ipv4Addr::LOCALHOST, String::new());
-    }
-    match mode.as_str() {
-        "lan" => (
-            Ipv4Addr::UNSPECIFIED,
-            "  ·  reachable on this network".into(),
-        ),
-        "tailscale" => match crate::pair::tailscale_ip() {
-            Some(ip) => (ip, format!("  ·  reachable at {ip} over Tailscale")),
-            None => {
-                println!("\n  Tailscale is not up, so Keel is listening on this machine only.");
-                (Ipv4Addr::LOCALHOST, String::new())
-            }
-        },
-        _ => (Ipv4Addr::LOCALHOST, String::new()),
-    }
 }
 
 /// Walking a repository is filesystem work, not async work.

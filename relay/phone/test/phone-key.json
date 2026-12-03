@@ -1,0 +1,5 @@
+{
+  "note": "A throwaway key for tests only: the phone half of the seal vectors. It protects nothing.",
+  "private_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgHh7sdD5qTZP5GqFwv4g0trdHS55nWlXrXe8njGlHopahRANCAAQYQ38/foFpZmRcFXEsbB3/BCKOSVOBCqnA/Bwqg84IqdRmZq2BZrTzuLIG7FuuGcIwaaQ1SXwp7VvQkWR+xTvm",
+  "public": "0418437f3f7e816966645c15712c6c1dff04228e4953810aa9c0fc1c2a83ce08a9d46666ad8166b4f3b8b206ec5bae19c23069a435497c29ed5bd091647ec53be6"
+}

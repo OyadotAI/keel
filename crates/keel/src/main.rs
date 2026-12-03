@@ -28,6 +28,7 @@ mod editor;
 mod events;
 mod execution;
 mod fsops;
+mod gateway;
 mod git;
 mod github_read;
 mod gitroots;
@@ -35,6 +36,7 @@ mod guidance;
 mod ignored;
 mod imports;
 mod install;
+mod lanes;
 mod lines;
 mod lock;
 mod mcp;
@@ -236,6 +238,33 @@ enum Command {
         resume_last: bool,
     },
 
+    /// Run the one listener a paired phone reaches, for every open project.
+    ///
+    /// Not typed by anyone: the app starts it once, beside its per-project daemons. Its stdin is
+    /// the app's: the token first, then the open projects as they change, and its end is the
+    /// app being gone — so there is no flag for that here; it is the only way this runs.
+    #[command(hide = true)]
+    Gateway {
+        /// The port on loopback, and on the network address when the person opens one.
+        #[arg(long)]
+        port: u16,
+        /// The port it would have had if it had been free. Defaults to `port`.
+        #[arg(long)]
+        usual: Option<u16>,
+        /// For tests: a loopback address that stands for the network.
+        #[arg(long, hide = true)]
+        outer: Option<std::net::SocketAddr>,
+        /// For tests: expire pairing codes sooner. It can only shorten them.
+        #[arg(long, hide = true)]
+        code_seconds: Option<u64>,
+        /// Report failures to Sentry, under the app's own key.
+        #[arg(long)]
+        sentry_dsn: Option<String>,
+        /// The relay to dial for the "4G" reach: `wss://…`. Without it there is no such reach.
+        #[arg(long)]
+        relay: Option<String>,
+    },
+
     /// Answer a Claude Code `PreToolUse` hook by asking the running Keel.
     ///
     /// Not typed by anyone: Keel writes this into the settings it passes to `claude`, and Claude
@@ -422,26 +451,7 @@ fn main() -> Result<()> {
             resume_last,
         } => {
             // Held for the life of the process: dropping the guard flushes and stops reporting.
-            let _sentry = sentry_dsn.filter(|d| !d.is_empty()).map(|dsn| {
-                let guard = sentry::init((
-                    dsn,
-                    sentry::ClientOptions {
-                        release: Some(format!("keel@{}", env!("CARGO_PKG_VERSION")).into()),
-                        // The hostname is usually the person's name; nothing here needs it.
-                        before_send: Some(std::sync::Arc::new(|mut e| {
-                            e.server_name = None;
-                            Some(e)
-                        })),
-                        ..Default::default()
-                    },
-                ));
-                sentry::configure_scope(|s| {
-                    s.set_tag("app", "keel");
-                    s.set_tag("component", "daemon");
-                    s.set_tag("version", env!("CARGO_PKG_VERSION"));
-                });
-                guard
-            });
+            let _sentry = report_to_sentry(sentry_dsn, "daemon");
             if exit_with_parent || exit_on_stdin_eof {
                 watch_parent(exit_on_stdin_eof);
             }
@@ -455,6 +465,55 @@ fn main() -> Result<()> {
                 let repo = path.real().with_context(|| format!("resolving {path}"))?;
                 runtime.block_on(serve::run(repo, port))?;
             }
+        }
+
+        Command::Gateway {
+            port,
+            usual,
+            outer,
+            code_seconds,
+            sentry_dsn,
+            relay,
+        } => {
+            let _sentry = report_to_sentry(sentry_dsn, "gateway");
+            let relay = relay.filter(|url| !url.is_empty());
+            // Encrypted, or this machine while developing. Never a plain socket to anywhere else.
+            anyhow::ensure!(
+                relay.as_deref().is_none_or(gateway::relay_dialable),
+                "--relay takes a wss:// address"
+            );
+            // A released build dials the relay it was built with and no other: the account's
+            // key is presented to whatever this names, and anything on the machine can start
+            // this binary with a flag of its own choosing.
+            let built = option_env!("KEEL_RELAY_URL").filter(|url| !url.is_empty());
+            anyhow::ensure!(
+                cfg!(debug_assertions) || relay.is_none() || relay.as_deref() == built,
+                "--relay takes only the relay this build was made for"
+            );
+            // Test flags, for a development build's tests alone.
+            anyhow::ensure!(
+                cfg!(debug_assertions) || (outer.is_none() && code_seconds.is_none()),
+                "--outer and --code-seconds exist only in a development build"
+            );
+            // "The network" in a test may only ever be this machine.
+            anyhow::ensure!(
+                outer.is_none_or(|a| a.ip().is_loopback()),
+                "--outer takes a loopback address"
+            );
+            if let Some(seconds) = code_seconds {
+                pair::shorten_codes(seconds);
+            }
+            let options = gateway::Options {
+                port,
+                usual: usual.unwrap_or(port),
+                outer,
+                relay,
+            };
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .context("starting the async runtime")?
+                .block_on(gateway::run(options))?;
         }
 
         Command::Approve { port, lane, cwd } => {
@@ -533,6 +592,33 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Start reporting to Sentry when the app passed its key, tagged with which process this is.
+/// The guard must be held: dropping it flushes and stops reporting.
+fn report_to_sentry(
+    dsn: Option<String>,
+    component: &'static str,
+) -> Option<sentry::ClientInitGuard> {
+    let dsn = dsn.filter(|d| !d.is_empty())?;
+    let guard = sentry::init((
+        dsn,
+        sentry::ClientOptions {
+            release: Some(format!("keel@{}", env!("CARGO_PKG_VERSION")).into()),
+            // The hostname is usually the person's name; nothing here needs it.
+            before_send: Some(std::sync::Arc::new(|mut e| {
+                e.server_name = None;
+                Some(e)
+            })),
+            ..Default::default()
+        },
+    ));
+    sentry::configure_scope(|s| {
+        s.set_tag("app", "keel");
+        s.set_tag("component", component);
+        s.set_tag("version", env!("CARGO_PKG_VERSION"));
+    });
+    Some(guard)
 }
 
 /// Exit once the process that started this one is gone.

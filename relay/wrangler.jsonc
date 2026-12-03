@@ -1,0 +1,37 @@
+{
+  // The Oya Factory relay. Deploying it is a person's decision and not part of `make check`:
+  // `pnpm run deploy:dev` / `deploy:prod`, each to its own Worker with its own Durable Objects.
+  // Dev and prod never share a stateful binding: a computer connected to one does not exist in
+  // the other.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "oya-factory-relay-local",
+  "main": "src/index.ts",
+  // The phone page. Built before every dev and deploy, so neither can serve a stale one, and
+  // served through the Worker (never straight from the files) because the Worker sets its
+  // content policy.
+  "build": { "command": "node phone/build.mjs" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "compatibility_date": "2025-09-01",
+  // Errors and the relay's own logs, and not a line per request: an invocation log records
+  // the request, and a computer's request carries its secret in a header.
+  // No plan settings here on purpose: deployed without `--env`, this refuses every computer
+  // (`unchecked`) and cannot be a free relay. Running it locally passes `--var PLAN_CHECK:off`
+  // on the command line (`pnpm dev`, `make relay-e2e`), which a deploy never does.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer"] }],
+  "env": {
+    "dev": {
+      "name": "oya-factory-relay-dev",
+      "vars": { "OYA_API": "https://oyabrowser.com" },
+      "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer"] }]
+    },
+    "prod": {
+      "name": "oya-factory-relay",
+      "vars": { "OYA_API": "https://oyabrowser.com" },
+      "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer"] }]
+    }
+  }
+}

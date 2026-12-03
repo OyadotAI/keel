@@ -9,6 +9,7 @@ vi.mock("./NotificationSetting", () => ({ NotificationSetting: () => <h2>Notific
 vi.mock("./InterfaceSetting", () => ({ InterfaceSetting: () => <h2>Chat interface</h2> }));
 vi.mock("./BrowserPreference", () => ({ BrowserPreference: () => <h2>Browser for coding agents</h2> }));
 vi.mock("./SettingsServices", () => ({ until: () => "", ClaudeSection: () => <p>Connected</p>, LicenseSection: () => <h2>License</h2>, UpdatesSection: () => <button>Check for updates</button> }));
+vi.mock("./settings/Devices", () => ({ Devices: () => <p>Paired phones</p> }));
 import { Settings } from "./Settings";
 
 beforeEach(() => { fake.active = undefined; fake.order = []; fake.lanes = {}; fake.projects = {}; });
@@ -16,7 +17,7 @@ beforeEach(() => { fake.active = undefined; fake.order = []; fake.lanes = {}; fa
 it("keeps project trust, all application groups and updates visible without an open project", () => {
   const html = renderToStaticMarkup(<Settings />);
   expect(html).toContain("Open a project to manage trust and permission rules.");
-  for (const label of ["Appearance", "Notifications", "Chat interface", "Browser for coding agents", "Claude Code", "Updates", "Check for updates", "Done"]) expect(html).toContain(label);
+  for (const label of ["Appearance", "Notifications", "Chat interface", "Browser for coding agents", "Devices", "Paired phones", "Claude Code", "Updates", "Check for updates", "Done"]) expect(html).toContain(label);
   expect(html).not.toContain("License key");
   expect(html.indexOf('id="settings-trust"')).toBeLessThan(html.indexOf('id="settings-preferences"'));
   expect(html).not.toContain(">Trust this project…</button>");

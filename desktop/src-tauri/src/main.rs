@@ -9,6 +9,7 @@
 mod browser;
 mod child;
 mod dropped;
+mod gateway;
 mod legacy;
 #[path = "../../../crates/keel-workspace/src/locations.rs"]
 mod locations;
@@ -60,6 +61,27 @@ struct Endpoint {
     /// Sent as `Authorization: Bearer`. The webview's origin is shared by every Tauri app on the
     /// machine, so the daemon lets a page in only with this beside it (`pair::app_token`).
     token: String,
+}
+
+/// What `scratch_dir` names its folders.
+const SCRATCH_PREFIX: &str = "keel-scratch-";
+
+/// Whether `path` is one of `scratch_dir`'s folders.
+fn scratch(path: &str) -> bool {
+    std::path::Path::new(path)
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with(SCRATCH_PREFIX))
+}
+
+/// The open projects as the gateway is told them: one line of JSON, each daemon's port and token.
+fn registry(all: &HashMap<String, Daemon>) -> String {
+    let list: Vec<_> = all
+        .iter()
+        // Not the scratch folder behind the New Project form: it is no project to hand a phone.
+        .filter(|(path, _)| !scratch(path))
+        .map(|(path, d)| serde_json::json!({ "path": path, "port": d.port, "token": d.token }))
+        .collect();
+    serde_json::Value::Array(list).to_string()
 }
 
 /// 32 random bytes, hex. Written to the daemon's stdin — never argv, env or a URL.
@@ -119,6 +141,7 @@ fn open_project(
     path: String,
     daemons: tauri::State<'_, Daemons>,
     telemetry: tauri::State<'_, telemetry::Telemetry>,
+    gateway: tauri::State<'_, gateway::Gateway>,
 ) -> Result<Endpoint, String> {
     let gate = daemons.gate(&path);
     let _starting = gate.lock().unwrap_or_else(|e| e.into_inner());
@@ -193,29 +216,43 @@ fn open_project(
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    daemons.lock().insert(
-        path,
-        Daemon {
-            port,
-            token: token.clone(),
-            child,
-            _tie: Some(tie),
-        },
-    );
+    let open = {
+        let mut all = daemons.lock();
+        all.insert(
+            path,
+            Daemon {
+                port,
+                token: token.clone(),
+                child,
+                _tie: Some(tie),
+            },
+        );
+        registry(&all)
+    };
+    gateway.register(open);
     Ok(Endpoint { port, token })
 }
 
 /// Stop a project's daemon: closing its stdin is the shutdown it already handles, and it takes
 /// its dev server and background jobs with it.
 #[tauri::command(async)]
-async fn close_project(path: String, daemons: tauri::State<'_, Daemons>) -> Result<(), ()> {
+async fn close_project(
+    path: String,
+    daemons: tauri::State<'_, Daemons>,
+    gateway: tauri::State<'_, gateway::Gateway>,
+) -> Result<(), ()> {
     // Async, so the wait below is on a worker and not the main thread the window draws on.
     // After any start in flight, so a close never races past the daemon it was meant to stop.
     let gate = daemons.gate(&path);
     let _starting = gate.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(d) = daemons.lock().remove(&path) else {
+    let (closed, open) = {
+        let mut all = daemons.lock();
+        (all.remove(&path), registry(&all))
+    };
+    let Some(d) = closed else {
         return Ok(());
     };
+    gateway.register(open);
     stop(vec![d]);
     Ok(())
 }
@@ -225,8 +262,14 @@ async fn close_project(path: String, daemons: tauri::State<'_, Daemons>) -> Resu
 /// raced the daemons' own shutdown and could end half-installed. All asked at once, so the wait
 /// is the slowest one rather than the sum.
 #[tauri::command]
-async fn stop_all(daemons: tauri::State<'_, Daemons>) -> Result<(), ()> {
+async fn stop_all(
+    daemons: tauri::State<'_, Daemons>,
+    gateway: tauri::State<'_, gateway::Gateway>,
+) -> Result<(), ()> {
     let all: Vec<Daemon> = daemons.lock().drain().map(|(_, d)| d).collect();
+    // The gateway runs the same binary the installer is about to replace.
+    gateway.register(registry(&HashMap::new()));
+    gateway.hold();
     stop(all);
     Ok(())
 }
@@ -251,6 +294,18 @@ fn stop(mut all: Vec<Daemon>) {
     }
 }
 
+/// Where the page reaches the phone gateway: pairing, the paired devices, the reach. Starts it
+/// if it is not running, on a thread of its own (`async`), never the window's.
+#[tauri::command(async)]
+fn gateway(
+    gateway: tauri::State<'_, gateway::Gateway>,
+    telemetry: tauri::State<'_, telemetry::Telemetry>,
+) -> Result<Endpoint, String> {
+    gateway.release();
+    let (port, token) = gateway.ensure(&telemetry.daemon_args())?;
+    Ok(Endpoint { port, token })
+}
+
 /// An empty folder for a daemon with no project yet — the one that makes a new project or clones
 /// one, and then hands over to a daemon on the folder it made.
 ///
@@ -260,7 +315,7 @@ fn stop(mut all: Vec<Daemon>) {
 #[tauri::command]
 fn scratch_dir() -> Result<String, String> {
     let dir = tempfile::Builder::new()
-        .prefix("keel-scratch-")
+        .prefix(SCRATCH_PREFIX)
         .tempdir()
         .map_err(|e| e.to_string())?
         .keep();
@@ -434,12 +489,14 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(Daemons::default())
+        .manage(gateway::Gateway::default())
         .manage(dropped::Dropped::default())
         .on_webview_event(dropped::record)
         .setup(|app| {
             use tauri::Manager;
             let telemetry = telemetry::start(app);
             app.manage(telemetry);
+            gateway::watch(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -453,6 +510,7 @@ fn main() {
             is_dir,
             dropped::read_dropped,
             stop_all,
+            gateway,
             preview::preview_show,
             preview::preview_bounds,
             preview::preview_hide,

@@ -201,7 +201,15 @@ impl Drop for Withdraw {
             q.retain(|p| p.id != self.0);
             n != q.len()
         };
-        if gone || before {
+        // Said for an answered card too: a second screen (a paired phone) still shows a card
+        // the first one answered, and nothing else tells it the question is over.
+        let shown = {
+            let mut open = open_cards().locked();
+            let n = open.len();
+            open.retain(|p| p.id != self.0);
+            n != open.len()
+        };
+        if gone || before || shown {
             // The window reads the queue again and the card goes.
             crate::events::emit("pending", None, serde_json::json!({ "withdrawn": self.0 }));
         }
@@ -212,6 +220,49 @@ impl Drop for Withdraw {
 pub fn queue() -> &'static Mutex<Vec<Pending>> {
     static Q: OnceLock<Mutex<Vec<Pending>>> = OnceLock::new();
     Q.get_or_init(Default::default)
+}
+
+/// Every card still waiting for an answer, whether or not a window has taken it from the queue.
+///
+/// The queue is drained by the window that polls it, which is right for one screen and wrong
+/// for two: a paired phone would either see nothing or take the card and leave the desktop
+/// without it. This is what a second screen reads, and [`Withdraw`] is what empties it.
+fn open_cards() -> &'static Mutex<Vec<Pending>> {
+    static O: OnceLock<Mutex<Vec<Pending>>> = OnceLock::new();
+    O.get_or_init(Default::default)
+}
+
+/// Put a card where every screen can find it. The one way a card is queued: a card pushed onto
+/// the queue alone is invisible to a phone. The caller holds a [`Withdraw`] for it.
+pub(crate) fn enqueue(pending: Pending) {
+    open_cards().locked().push(pending.clone());
+    queue().locked().push(pending);
+}
+
+#[derive(Deserialize)]
+pub struct OpenQuery {
+    /// The lane whose cards to list; all of them without one.
+    #[serde(default)]
+    pub lane: Option<String>,
+}
+
+/// The cards waiting for an answer, without taking them: what a paired phone reads, on opening
+/// a lane and on every `pending` event. Unlike [`poll`], asking twice gives the same answer.
+pub async fn open(Query(q): Query<OpenQuery>) -> Json<Vec<Pending>> {
+    // no-blocking: the list is memory.
+    let lane = q.lane.filter(|l| !l.is_empty());
+    let cards = open_cards().locked();
+    Json(
+        cards
+            .iter()
+            // A card filed under no lane belongs to whoever asks, as it does for `poll`.
+            .filter(|p| {
+                lane.as_deref()
+                    .is_none_or(|l| p.lane == l || p.lane.is_empty())
+            })
+            .cloned()
+            .collect(),
+    )
 }
 
 /// A command that stands in front of the real one and would launch it.
@@ -895,7 +946,7 @@ async fn decide(
     waiters()
         .locked()
         .insert(id.clone(), (tx, hook.lane.clone()));
-    queue().locked().push(pending);
+    enqueue(pending);
     // The window is told a question is waiting, rather than asking every 700 ms whether one is.
     crate::events::emit(
         "pending",
@@ -1435,7 +1486,7 @@ pub async fn choose_browser(lane: &str, session: &str, oya: &str) -> Option<Stri
     };
     let (tx, rx) = tokio::sync::oneshot::channel();
     waiters().locked().insert(id.clone(), (tx, lane.into()));
-    queue().locked().push(pending);
+    enqueue(pending);
     crate::events::emit(
         "pending",
         None,
@@ -1519,7 +1570,7 @@ async fn plan_request(hook: &HookInput, plan: String) -> Decision {
     waiters()
         .locked()
         .insert(id.clone(), (tx, hook.lane.clone()));
-    queue().locked().push(pending);
+    enqueue(pending);
     crate::events::emit(
         "pending",
         None,
@@ -1879,6 +1930,54 @@ pub(crate) async fn settled<T>(call: &tokio::task::JoinHandle<T>, card: impl Fn(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    fn card(id: &str, lane: &str) -> Pending {
+        Pending {
+            id: id.into(),
+            lane: lane.into(),
+            tool: "Bash".into(),
+            command: "ls".into(),
+            rules: Vec::new(),
+            input: serde_json::Value::Null,
+            session_id: String::new(),
+            reason: String::new(),
+            subagent: false,
+        }
+    }
+
+    /// A second screen reads the open cards as often as it likes and the first still gets its
+    /// own from the poll; a card whose wait ended, by any path, is on neither.
+    #[tokio::test]
+    async fn open_cards_are_listed_without_being_taken() {
+        let lane = "open-cards-lane";
+        let ids = |cards: Json<Vec<Pending>>| cards.0.into_iter().map(|p| p.id).collect::<Vec<_>>();
+        let ask = || {
+            Query(OpenQuery {
+                lane: Some(lane.into()),
+            })
+        };
+        enqueue(card("open-1", lane));
+        let withdraw = Withdraw("open-1".into());
+        assert_eq!(ids(open(ask()).await), ["open-1"]);
+        assert_eq!(ids(open(ask()).await), ["open-1"], "reading took it");
+        let polled = poll(Query(PollQuery {
+            session: None,
+            all: false,
+            lane: Some(lane.into()),
+        }))
+        .await;
+        assert_eq!(ids(polled), ["open-1"], "the window lost its card");
+        assert_eq!(ids(open(ask()).await), ["open-1"], "the poll hid it");
+        let other = Query(OpenQuery {
+            lane: Some("another-lane".into()),
+        });
+        assert!(open(other).await.0.is_empty(), "shown to another lane");
+        drop(withdraw);
+        assert!(
+            open(ask()).await.0.is_empty(),
+            "an ended wait left its card"
+        );
+    }
 
     /// A disconnected question cannot accept an answer merely because its sender was queued.
     #[tokio::test]

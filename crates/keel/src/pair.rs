@@ -1,27 +1,30 @@
 //! Letting a phone reach this Keel, and nothing else.
 //!
-//! Keel has always bound loopback and had no authentication of any kind — no token, no origin
-//! check, nothing. That was survivable precisely *because* it was loopback: the only callers were
-//! processes already running as this user, which could read the repository anyway.
+//! Keel has always bound loopback, and that was survivable precisely *because* it was loopback:
+//! the only callers were processes already running as this user.
 //!
 //! Pairing changes that. The moment a port answers on a network, "any local process" becomes
 //! "anyone on this Wi-Fi", and `/api/chat` runs an agent with file-write and command-run rights.
-//! So the bind address and the token arrive together, in one module, and neither is optional
-//! without the other:
+//! So who may listen and who may call are decided together, in one module:
 //!
-//! - Loopback stays unauthenticated. The approval hook (`keel approve --port`) is a separate
-//!   process that calls in on 127.0.0.1 on every Bash tool call, and the local app does the same.
-//!   Requiring a token there would buy nothing — a process that can forge the call can read
-//!   `~/.keel` too — and would cost the hook its one job.
-//! - Anything arriving from anywhere else needs a bearer token issued by pairing.
-//! - Binding off-loopback at all is refused unless a device has been paired, so a misconfigured
-//!   Keel cannot be reachable by a stranger before it is reachable by its owner.
+//! - **A project's daemon never leaves loopback.** [`guard`] refuses every other peer, and
+//!   `serve` binds 127.0.0.1 whatever a preference says. The routes that pair, list and revoke
+//!   are not on a daemon at all: a phone forwarded to one arrives from loopback carrying the
+//!   app's token, and would have been able to pair further phones.
+//! - **The gateway (`gateway.rs`) is the one process a phone reaches.** It holds the pairing
+//!   routes for the app ([`local_ok`]) and lets a paired device ([`device_ok`]) through to the
+//!   open projects.
+//! - On loopback the hook and the MCP client stay tokenless ([`TOKENLESS`]); everything else
+//!   needs the token the app wrote down the daemon's stdin.
+//! - **Off loopback only while a device is paired, or while a code the person just asked for is
+//!   pending.** Never before: a misconfigured Keel must not be reachable by a stranger before it
+//!   is reachable by its owner. The code's window is what makes the first pairing possible.
 
 use crate::lock::Locked;
 use axum::{
     Json,
     extract::{ConnectInfo, Path, Request},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     middleware::Next,
     response::Response,
 };
@@ -32,7 +35,24 @@ use std::sync::{Mutex, OnceLock};
 
 /// How long a pairing code is worth typing. Long enough to walk to the phone, short enough that a
 /// code left on screen is not a standing invitation.
-const CODE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(120);
+const CODE_SECONDS: u64 = 120;
+
+/// The lifetime in force. Only ever [`CODE_SECONDS`] or shorter: see [`shorten_codes`].
+static CODE_LIFETIME: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(CODE_SECONDS);
+
+fn code_lifetime() -> std::time::Duration {
+    std::time::Duration::from_secs(CODE_LIFETIME.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Make codes expire sooner, so a test of what expiry closes does not wait two minutes. It can
+/// only shorten: a flag that lengthened the window would be a way to leave a port open.
+pub fn shorten_codes(seconds: u64) {
+    CODE_LIFETIME.store(
+        seconds.clamp(1, CODE_SECONDS),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
 
 /// A six-digit code is a million possibilities, which is only meaningful if it cannot be tried a
 /// million times. The window bounds it, and so does this.
@@ -46,6 +66,29 @@ pub struct Device {
     /// stored — a stolen `paired.json` should not be a working credential.
     token_sha256: String,
     pub issued: String,
+    /// Paired through the relay ("4G"). Such a phone holds the relay's address and this
+    /// computer's key and no network address; one paired on Wi-Fi holds the reverse.
+    #[serde(default)]
+    pub relay: bool,
+    /// Set while the person has not yet confirmed this device on the computer: the short code
+    /// both screens show. A device paired through the relay starts here and can do nothing
+    /// until it is confirmed, because its pairing link opened a page the relay served — the
+    /// relay, or anyone who saw the link, could have redeemed it first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<String>,
+}
+
+/// The header a relayed session's requests carry in: its confirmation code. Set by the gateway
+/// itself on every request it makes for a relayed phone (`session.rs`), and stripped from
+/// anything a phone sends, so its presence says which reach a request came by.
+pub const RELAY_SESSION: &str = "x-keel-relay-session";
+
+impl Device {
+    /// Whether the device still counts: confirmed, or not yet too old to be.
+    fn live(&self) -> bool {
+        let age = now_seconds().saturating_sub(self.issued.parse().unwrap_or(0));
+        self.confirm.is_none() || age <= CODE_SECONDS
+    }
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -86,8 +129,10 @@ fn save(store: &Store) -> Result<(), String> {
     crate::writes::replace(std::path::Path::new(p.as_str()), body.as_bytes())
 }
 
-pub fn any_paired() -> bool {
-    !load().devices.is_empty()
+/// Whether any device is paired for this kind of reach — through the relay, or by an address.
+/// A phone paired one way cannot be reached the other, so it is no reason to open the other.
+pub fn any_paired(relay: bool) -> bool {
+    load().devices.iter().any(|d| d.live() && d.relay == relay)
 }
 
 fn sha256_hex(s: &str) -> String {
@@ -110,6 +155,8 @@ struct PendingCode {
     code: String,
     expires: std::time::Instant,
     attempts: u32,
+    /// Whether this is a relay link's secret rather than six digits to type.
+    relay: bool,
 }
 
 fn pending() -> &'static Mutex<Option<PendingCode>> {
@@ -128,18 +175,53 @@ pub async fn begin() -> Result<Json<CodeView>, (StatusCode, String)> {
     // no-blocking: four bytes from the system's random source and a mutex.
     let bytes = random_bytes(4).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     let n = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) % 1_000_000;
-    let code = format!("{n:06}");
+    Ok(pend(format!("{n:06}"), false))
+}
 
+/// How much randomness a relay link's secret carries. Nobody types it, so it need not be short.
+const SECRET_BYTES: usize = 16;
+
+/// Start pairing through the relay: the code is a 128-bit secret that travels in a link's
+/// fragment, under the same two minutes, single use and five attempts as the six digits.
+pub async fn begin_secret() -> Result<Json<CodeView>, (StatusCode, String)> {
+    // no-blocking: sixteen bytes from the system's random source and a mutex.
+    let bytes = random_bytes(SECRET_BYTES).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(pend(
+        bytes.iter().map(|b| format!("{b:02x}")).collect(),
+        true,
+    ))
+}
+
+/// Make `code` the one pending code.
+fn pend(code: String, relay: bool) -> Json<CodeView> {
     *pending().locked() = Some(PendingCode {
         code: code.clone(),
-        expires: std::time::Instant::now() + CODE_LIFETIME,
+        expires: std::time::Instant::now() + code_lifetime(),
         attempts: 0,
+        relay,
     });
-
-    Ok(Json(CodeView {
+    Json(CodeView {
         code,
-        expires_in: CODE_LIFETIME.as_secs(),
-    }))
+        expires_in: code_lifetime().as_secs(),
+    })
+}
+
+/// When the pending code stops being redeemable, if one is pending. The gateway listens off
+/// loopback until then, and no longer.
+pub fn pending_until() -> Option<std::time::Instant> {
+    let mut slot = pending().locked();
+    let expires = slot.as_ref()?.expires;
+    if std::time::Instant::now() > expires {
+        *slot = None;
+        return None;
+    }
+    Some(expires)
+}
+
+/// Throw the pending code away: the person closed the dialog, so nothing should stay redeemable
+/// (or keep a port open) for the rest of its two minutes.
+pub fn cancel() {
+    *pending().locked() = None;
 }
 
 #[derive(Deserialize)]
@@ -156,8 +238,13 @@ pub struct Paired {
 }
 
 /// Redeem a code for a token. Reachable without one, because it is how you get one.
+///
+/// `session` is a relayed session's confirmation code, when the request came through the
+/// relay. A code is redeemable only the way it was made to be: a link's secret through the
+/// relay, six digits by an address. Through the relay the device is paired *unconfirmed*.
 pub async fn complete(
     Json(body): Json<CompleteBody>,
+    session: Option<String>,
 ) -> Result<Json<Paired>, (StatusCode, String)> {
     crate::serve::in_blocking(move || {
         let refused = || {
@@ -167,7 +254,7 @@ pub async fn complete(
             )
         };
 
-        {
+        let relay = {
             let mut slot = pending().locked();
             let Some(p) = slot.as_mut() else {
                 return Err(refused());
@@ -176,17 +263,25 @@ pub async fn complete(
                 *slot = None;
                 return Err(refused());
             }
+            if p.relay != session.is_some() {
+                return Err(refused());
+            }
             p.attempts += 1;
             // Burn the code on too many tries rather than letting the window be spent guessing.
-            if p.attempts > MAX_ATTEMPTS || p.code != body.code {
-                if p.attempts >= MAX_ATTEMPTS {
+            // Six digits only: a link's secret is 128 bits, which guessing does not threaten,
+            // and burning it would let anyone who knows the rendezvous id cancel a pairing.
+            let spent = !p.relay && p.attempts > MAX_ATTEMPTS;
+            if spent || p.code != body.code {
+                if !p.relay && p.attempts >= MAX_ATTEMPTS {
                     *slot = None;
                 }
                 return Err(refused());
             }
             // Single use.
+            let relay = p.relay;
             *slot = None;
-        }
+            relay
+        };
 
         let token: String = random_bytes(32)
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?
@@ -209,12 +304,18 @@ pub async fn complete(
             },
             token_sha256: sha256_hex(&token),
             issued: now_stamp(),
+            relay,
+            confirm: session.filter(|_| relay),
         };
 
         // Across every daemon on this HOME: a pairing and a revoke at once each saved the list
         // without the other's change, and a revoked device came back.
-        changed(|store| store.devices.push(device))
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+        changed(|store| {
+            // Whatever was never confirmed in time goes when the list is next written.
+            store.devices.retain(Device::live);
+            store.devices.push(device);
+        })
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
 
         Ok(Json(Paired {
             token,
@@ -224,19 +325,38 @@ pub async fn complete(
     .await
 }
 
-fn now_stamp() -> String {
-    let secs = std::time::SystemTime::now()
+fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
-        .unwrap_or_default();
-    secs.to_string()
+        .unwrap_or_default()
 }
 
-#[derive(Serialize)]
+fn now_stamp() -> String {
+    now_seconds().to_string()
+}
+
+/// The person confirmed a device on the computer: it may be used from now on.
+pub fn confirm(id: &str) -> Result<(), (StatusCode, String)> {
+    let found = changed(|store| {
+        let device = store.devices.iter_mut().find(|d| d.id == id && d.live());
+        device.map(|d| d.confirm = None).is_some()
+    })
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    if !found {
+        return Err((StatusCode::NOT_FOUND, "No such device.".into()));
+    }
+    Ok(())
+}
+
+#[derive(Serialize, Clone, PartialEq)]
 pub struct DeviceView {
     pub id: String,
     pub name: String,
     pub issued: String,
+    pub relay: bool,
+    /// The code to compare with the phone's, while the device waits to be confirmed.
+    pub confirm: Option<String>,
 }
 
 pub async fn devices() -> Json<Vec<DeviceView>> {
@@ -245,10 +365,13 @@ pub async fn devices() -> Json<Vec<DeviceView>> {
             load()
                 .devices
                 .into_iter()
+                .filter(Device::live)
                 .map(|d| DeviceView {
                     id: d.id,
                     name: d.name,
                     issued: d.issued,
+                    relay: d.relay,
+                    confirm: d.confirm,
                 })
                 .collect(),
         )
@@ -276,10 +399,15 @@ pub async fn revoke(Path(id): Path<String>) -> Result<Json<bool>, (StatusCode, S
 ///
 /// Compared as hashes, and over the whole string rather than short-circuiting on the first
 /// differing byte, so the answer does not leak how much of a guess was right.
-fn token_ok(token: &str) -> bool {
+///
+/// Only a confirmed device's token, and only by the kind of reach it was paired for: a token
+/// that crossed a Wi-Fi network in clear is not a credential on the relay.
+fn token_ok(token: &str, relay: bool) -> bool {
     let given = sha256_hex(token);
     load().devices.iter().fold(false, |ok, d| {
-        let same = d.token_sha256.len() == given.len()
+        let same = d.confirm.is_none()
+            && d.relay == relay
+            && d.token_sha256.len() == given.len()
             && d.token_sha256
                 .bytes()
                 .zip(given.bytes())
@@ -319,34 +447,44 @@ pub fn set_app_token(token: &str) {
     }
 }
 
-/// Whether a request carries the app's token as `Authorization: Bearer`, compared over the whole
-/// string. No token handed over — a daemon the Swift app or a terminal started — means no page is
-/// ever the app.
-fn app_token(headers: &axum::http::HeaderMap) -> bool {
+/// The tokens a request offers: `Authorization: Bearer`, and `keel.<token>` among a WebSocket's
+/// subprotocols, because a page's WebSocket cannot set headers. Kept out of the URL, where it
+/// would be in every log.
+fn offered(headers: &HeaderMap) -> impl Iterator<Item = &str> {
+    let bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    let protocols = headers
+        .get(axum::http::header::SEC_WEBSOCKET_PROTOCOL)
+        .and_then(|v| v.to_str().ok())
+        .into_iter()
+        .flat_map(|v| v.split(','))
+        .filter_map(|p| p.trim().strip_prefix("keel."));
+    bearer.into_iter().chain(protocols)
+}
+
+/// Whether a request carries the app's token, compared over the whole string. No token handed
+/// over — a daemon a terminal started — means no page is ever the app.
+fn app_token(headers: &HeaderMap) -> bool {
     let Some(expected) = APP_TOKEN.get() else {
         return false;
     };
-    let same = |given: &str| {
+    offered(headers).any(|given| {
         given.len() == expected.len()
             && given
                 .bytes()
                 .zip(expected.bytes())
                 .fold(0u8, |acc, (a, b)| acc | (a ^ b))
                 == 0
-    };
-    let bearer = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-    // A page's WebSocket cannot set headers, only subprotocols — so the terminal offers
-    // `keel.<token>` among them. Kept out of the URL, where it would be in every log.
-    let offered = headers
-        .get(axum::http::header::SEC_WEBSOCKET_PROTOCOL)
-        .and_then(|v| v.to_str().ok())
-        .into_iter()
-        .flat_map(|v| v.split(','))
-        .filter_map(|p| p.trim().strip_prefix("keel."));
-    bearer.into_iter().chain(offered).any(same)
+    })
+}
+
+/// Whether a request carries a paired device's token, in either form [`offered`] reads. The
+/// store is read per request, so a revoked device's next request is refused.
+pub fn device_ok(headers: &HeaderMap) -> bool {
+    let relay = headers.contains_key(RELAY_SESSION);
+    offered(headers).any(|t| !t.is_empty() && token_ok(t, relay))
 }
 
 /// Why a loopback request came from a web page, if it did. Loopback is unauthenticated because
@@ -388,81 +526,142 @@ fn from_a_page(headers: &axum::http::HeaderMap) -> Option<&'static str> {
 /// Denied by default, because listing what to protect was tried and fell short: the first list
 /// was the approval and permission routes, and left `/api/mcp/add` (a command that runs), pairing,
 /// and the terminal's socket a `curl` away — several of them `GET`s.
-const TOKENLESS: &[&str] = &["/api/approve/ask", "/mcp"];
+pub const TOKENLESS: &[&str] = &["/api/approve/ask", "/mcp"];
 
 /// Whether a loopback request may reach `path`: the window, or one of Keel's own tokenless callers.
-fn speaks_for_the_person(path: &str, headers: &axum::http::HeaderMap) -> bool {
-    TOKENLESS.contains(&path) || app_token(headers)
+fn speaks_for_the_person(path: &str, headers: &HeaderMap, tokenless: &[&str]) -> bool {
+    tokenless.contains(&path) || app_token(headers)
 }
 
-/// The one place that decides whether a request from off this machine is allowed in.
+/// Whether a request that arrived on loopback is one of Keel's own: not a web page, and either
+/// the window or a caller on `tokenless`. A daemon passes [`TOKENLESS`]; the gateway passes
+/// nothing, because the agent is on loopback too and must not be able to pair itself a phone.
+pub fn local_ok(
+    path: &str,
+    headers: &HeaderMap,
+    tokenless: &[&str],
+) -> Result<(), (StatusCode, String)> {
+    if let Some(why) = from_a_page(headers) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            format!("Refused a request carrying {why}."),
+        ));
+    }
+    if !speaks_for_the_person(path, headers, tokenless) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Only the Keel window can do this. Open the project in the Keel app.".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// A project daemon's door: this machine only.
+///
+/// A daemon binds loopback, so a peer from anywhere else should be impossible — and is refused
+/// here anyway, because this is the last point before a handler and the bind is one line
+/// somebody can change. Phones go through the gateway, which calls in from loopback.
 pub async fn guard(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     req: Request,
     next: Next,
 ) -> Result<Response, (StatusCode, String)> {
-    // no-blocking: middleware; off loopback only, one small read of the device list.
-    if peer.ip().is_loopback() {
-        if let Some(why) = from_a_page(req.headers()) {
-            return Err((
-                StatusCode::FORBIDDEN,
-                format!("Refused a request carrying {why}."),
-            ));
-        }
-        if !speaks_for_the_person(req.uri().path(), req.headers()) {
-            return Err((
-                StatusCode::FORBIDDEN,
-                "Only the Keel window can do this. Open the project in the Keel app.".to_string(),
-            ));
-        }
-        return Ok(next.run(req).await);
-    }
-
-    let path = req.uri().path();
-
-    // Redeeming a code is how a phone gets its first token, so it cannot itself need one.
-    // Starting pairing is the Mac's decision and stays loopback-only, or anyone on the network
-    // could mint themselves a code to type.
-    if path == "/api/pair/begin" {
+    // no-blocking: middleware; header comparisons only.
+    if !peer.ip().is_loopback() {
         return Err((
             StatusCode::FORBIDDEN,
-            "Pairing starts on the Mac.".to_string(),
+            "A project is only reachable from this computer.".to_string(),
         ));
     }
-    if path == "/api/pair/complete" {
-        return Ok(next.run(req).await);
-    }
-
-    let token = req
-        .headers()
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or_default();
-
-    if token.is_empty() || !token_ok(token) {
-        return Err((
-            StatusCode::UNAUTHORIZED,
-            "Pair this device in Keel first.".to_string(),
-        ));
-    }
+    local_ok(req.uri().path(), req.headers(), TOKENLESS)?;
     Ok(next.run(req).await)
 }
 
+/// How long `tailscale ip` may take. It answers in milliseconds when it answers at all; a CLI
+/// waiting on a stopped backend must not hold up the gateway's listener with it.
+const TAILSCALE_CEILING: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Where the Tailscale CLI is, beyond `PATH`: an app launched from the Dock or the Start menu
+/// does not have a shell's `PATH`, and the Mac App Store build puts no CLI on it at all.
+const TAILSCALE_PLACES: &[&str] = &[
+    "tailscale",
+    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+    "/opt/homebrew/bin/tailscale",
+    "/usr/local/bin/tailscale",
+    "C:\\Program Files\\Tailscale\\tailscale.exe",
+];
+
 /// This machine's tailnet address, when the tunnel is actually up.
 ///
-/// Asked of Tailscale rather than inferred from the interface list: `tailscale ip -4` is its own
-/// answer to the question, and it prints nothing when the backend is stopped — which is exactly
-/// the case that must not produce a bind address.
+/// Asked of Tailscale, and then checked against the machine: `tailscale ip -4` goes on printing
+/// the node's address while Tailscale is **stopped** (measured: "Tailscale is stopped." beside a
+/// printed `100.107.…`), and an address no interface holds cannot be listened on — it reached
+/// the person as "Can't assign requested address (os error 49)". An address that is not here
+/// reads as Tailscale being down, which is what it is.
 pub fn tailscale_ip() -> Option<std::net::Ipv4Addr> {
-    let out = std::process::Command::new("tailscale")
-        .args(["ip", "-4"])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout).lines().find_map(|l| {
-        let l = l.trim();
-        (!l.is_empty()).then(|| l.parse().ok()).flatten()
+    // One ceiling for the whole question, not one per place a CLI might be.
+    let deadline = std::time::Instant::now() + TAILSCALE_CEILING;
+    TAILSCALE_PLACES.iter().find_map(|cli| {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let out = bounded_output(cli, &["ip", "-4"], left)?;
+        out.lines()
+            .find_map(|l| l.trim().parse().ok())
+            .filter(tailnet)
+            .filter(on_this_machine)
     })
+}
+
+/// Whether an address is one Tailscale hands out: `100.64.0.0/10`. The CLI's word alone is not
+/// taken — whatever is first on `PATH` under that name could print `0.0.0.0`, and the gateway
+/// would have listened there.
+fn tailnet(ip: &std::net::Ipv4Addr) -> bool {
+    const SHARED: u8 = 100;
+    const TOP_TWO_BITS: u8 = 0b1100_0000;
+    const RANGE: u8 = 0b0100_0000;
+    let [first, second, ..] = ip.octets();
+    first == SHARED && second & TOP_TWO_BITS == RANGE
+}
+
+/// Whether an interface on this machine holds `ip` right now. Binding a UDP socket to it sends
+/// nothing and succeeds only for an address the system has.
+fn on_this_machine(ip: &std::net::Ipv4Addr) -> bool {
+    std::net::UdpSocket::bind((*ip, 0)).is_ok()
+}
+
+/// A small command's stdout, or nothing if it will not start, fails or outlives `ceiling`.
+fn bounded_output(program: &str, args: &[&str], ceiling: std::time::Duration) -> Option<String> {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // No console window flashing up behind the app.
+        command.creation_flags(0x0800_0000);
+    }
+    let mut child = command.spawn().ok()?;
+    let deadline = std::time::Instant::now() + ceiling;
+    // Polled: the output is one line, far below a pipe's buffer, so nothing needs draining.
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
+    Some(text)
 }
 
 #[cfg(test)]
@@ -489,12 +688,94 @@ mod tests {
             "/api/chat",
             "/api/state",
         ] {
-            assert!(!speaks_for_the_person(path, &bare), "{path}");
-            assert!(speaks_for_the_person(path, &app), "{path}");
+            assert!(!speaks_for_the_person(path, &bare, TOKENLESS), "{path}");
+            assert!(speaks_for_the_person(path, &app, TOKENLESS), "{path}");
         }
         // The hook, the bridges and `ask_user` keep what they use.
-        assert!(speaks_for_the_person("/api/approve/ask", &bare));
-        assert!(speaks_for_the_person("/mcp", &bare));
+        assert!(speaks_for_the_person("/api/approve/ask", &bare, TOKENLESS));
+        assert!(speaks_for_the_person("/mcp", &bare, TOKENLESS));
+        // The gateway keeps nothing tokenless: the agent is on loopback too.
+        assert!(!speaks_for_the_person("/api/approve/ask", &bare, &[]));
+    }
+
+    /// A daemon is this machine's alone. Phones reach it through the gateway, from loopback.
+    #[tokio::test]
+    async fn a_daemon_refuses_every_peer_off_loopback() {
+        use axum::{Router, body::Body, routing::get};
+        use tower_service::Service;
+        const TOKEN: &str = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk";
+        set_app_token(TOKEN);
+        let mut app = Router::new()
+            .route("/api/state", get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn(guard));
+        let mut ask = async |peer: [u8; 4]| {
+            let mut req = Request::new(Body::empty());
+            *req.uri_mut() = "/api/state".parse().unwrap();
+            let h = req.headers_mut();
+            h.insert("host", "127.0.0.1:7777".parse().unwrap());
+            h.insert("authorization", format!("Bearer {TOKEN}").parse().unwrap());
+            req.extensions_mut()
+                .insert(ConnectInfo(SocketAddr::from((peer, 50000))));
+            app.call(req).await.unwrap().status()
+        };
+        assert_eq!(ask([127, 0, 0, 1]).await, StatusCode::OK);
+        // Even holding the app's own token: the address decides.
+        assert_eq!(ask([192, 168, 1, 20]).await, StatusCode::FORBIDDEN);
+        assert_eq!(ask([100, 64, 0, 9]).await, StatusCode::FORBIDDEN);
+    }
+
+    /// A phone's socket cannot always set a header, so its token may ride as a subprotocol.
+    #[test]
+    fn a_device_token_is_read_from_the_header_or_the_subprotocol() {
+        use axum::http::HeaderValue;
+        let mut bearer = HeaderMap::new();
+        bearer.insert("authorization", HeaderValue::from_static("Bearer abc"));
+        let mut socket = HeaderMap::new();
+        socket.insert(
+            "sec-websocket-protocol",
+            HeaderValue::from_static("keel, keel.abc"),
+        );
+        assert_eq!(offered(&bearer).collect::<Vec<_>>(), ["abc"]);
+        assert_eq!(offered(&socket).collect::<Vec<_>>(), ["abc"]);
+        assert_eq!(offered(&HeaderMap::new()).count(), 0);
+    }
+
+    /// Only a tailnet address is taken from the CLI: never everywhere, never a public one.
+    #[test]
+    fn only_a_tailnet_address_is_a_tailnet_address() {
+        let ok = |s: &str| tailnet(&s.parse().unwrap());
+        assert!(ok("100.64.0.1") && ok("100.127.255.254") && ok("100.101.7.9"));
+        for not in [
+            "0.0.0.0",
+            "127.0.0.1",
+            "8.8.8.8",
+            "192.168.1.4",
+            "100.63.0.1",
+            "100.128.0.1",
+        ] {
+            assert!(!ok(not), "{not}");
+        }
+    }
+
+    /// A stopped Tailscale still prints its address; one no interface holds is not an address.
+    #[test]
+    fn an_address_this_machine_does_not_hold_is_not_here() {
+        assert!(on_this_machine(&std::net::Ipv4Addr::LOCALHOST));
+        // TEST-NET-1: reserved for documentation, on no machine.
+        assert!(!on_this_machine(&std::net::Ipv4Addr::new(192, 0, 2, 1)));
+    }
+
+    /// A stuck CLI must not hold the caller: it is killed at the ceiling and reads as no answer.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_outlives_its_ceiling_reads_as_nothing() {
+        let short = std::time::Duration::from_millis(200);
+        assert_eq!(bounded_output("sleep", &["5"], short), None);
+        assert_eq!(bounded_output("no-such-program-keel", &[], short), None);
+        assert_eq!(
+            bounded_output("echo", &["100.64.0.1"], short).as_deref(),
+            Some("100.64.0.1\n")
+        );
     }
 
     #[test]
@@ -630,6 +911,25 @@ mod tests {
         assert_eq!(hash.len(), 64);
         assert_eq!(hash, sha256_hex(token), "and it is stable");
         assert_ne!(hash, sha256_hex("abc124"));
+    }
+
+    /// A device waits for the person, and not for ever.
+    #[test]
+    fn an_unconfirmed_device_counts_only_while_it_can_still_be_confirmed() {
+        let device = |confirm: Option<&str>, age: u64| Device {
+            id: "a".into(),
+            name: "Phone".into(),
+            token_sha256: "00".into(),
+            issued: (now_seconds() - age).to_string(),
+            relay: true,
+            confirm: confirm.map(str::to_string),
+        };
+        assert!(
+            device(None, 1_000_000).live(),
+            "a confirmed device does not age"
+        );
+        assert!(device(Some("482913"), 5).live());
+        assert!(!device(Some("482913"), CODE_SECONDS + 5).live());
     }
 
     /// A store that will not parse must read as *no* devices. Failing the other way would let a

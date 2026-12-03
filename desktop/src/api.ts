@@ -69,6 +69,8 @@ export const get = <T>(ep: Endpoint, path: string, params?: Params, timeout = OR
 export const post = <T>(ep: Endpoint, path: string, body?: unknown, params?: Params, timeout = ORDINARY) =>
   request<T>(ep, "POST", path, params, body, timeout);
 
+export const del = <T>(ep: Endpoint, path: string, params?: Params, timeout = ORDINARY) => request<T>(ep, "DELETE", path, params, undefined, timeout);
+
 export async function getBlob(ep: Endpoint, path: string, params?: Params): Promise<Blob> {
   const response = await fetch(url(ep, path, params), { headers: { Authorization: `Bearer ${ep.token}` }, signal: AbortSignal.timeout(ORDINARY) });
   if (!response.ok) throw new Error(await response.text() || `GET ${path}: ${response.status}`);

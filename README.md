@@ -198,7 +198,7 @@ No Node.js or Homebrew required to install Claude Code. Oya Factory uses Anthrop
 
 ## Local & Private by Design
 
-- **Local by default.** The desktop app starts one daemon per open project and connects to its Rust daemon over `127.0.0.1`. Optional paired-device access can expose the daemon over LAN or Tailscale; keep loopback mode unless you need it.
+- **Local by default.** The desktop app starts one daemon per open project and connects to its Rust daemon over `127.0.0.1`. A phone paired in Settings › Devices reaches the open projects through one gateway, over Tailscale or the local network ([docs/mobile-api.md](docs/mobile-api.md)); the daemons themselves never leave loopback.
 - **Your credentials stay yours.** Oya Factory uses your existing Claude authentication. Prompts and code go directly to Anthropic per your account terms—never to third-party intermediate proxies.
 - **Deterministic locks:** File system and checkout locks prevent multiple agents from clobbering your Git state.
 - **No reporting yet.** The desktop app sends no crash reports or usage events. See [Privacy](docs/privacy.md).
@@ -268,6 +268,6 @@ Oya Factory is created and maintained by **Mohamed Alkiswani** ([mk@getoya.ai](m
 
 ## License
 
-Free and open source under the [MIT License](LICENSE). No step limits, no license keys, no usage reporting.
+Free and open source under the [MIT License](LICENSE). No step limits, no usage reporting. One thing is paid: 4G, which reaches your computer from your phone through Oya's relay and needs a paid Oya plan. Pairing on your own network is free.
 Teams, companies and commercial use need a license — email [sales@getoya.ai](mailto:sales@getoya.ai).
 What Oya Factory generates in your project is yours.

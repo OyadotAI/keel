@@ -7,7 +7,9 @@
 //! and returns the chosen option as the tool's result. The card is unchanged: the input is
 //! shaped exactly like `AskUserQuestion`'s.
 
-use crate::approve::{Pending, WAIT, queue, waiters};
+#[cfg(test)]
+use crate::approve::queue;
+use crate::approve::{Pending, WAIT, waiters};
 use crate::lock::Locked;
 use crate::serve::AppState;
 use axum::{Json, extract::Query, extract::State};
@@ -326,7 +328,7 @@ pub async fn ask(lane: Option<&str>, args: &Value) -> Result<String, String> {
     waiters()
         .locked()
         .insert(id.clone(), (tx, lane.unwrap_or_default().to_string()));
-    queue().locked().push(pending);
+    crate::approve::enqueue(pending);
     crate::events::emit(
         "pending",
         None,

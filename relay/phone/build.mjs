@@ -1,0 +1,47 @@
+// Builds the phone page into `relay/public/`, which the Worker serves at `/pair`.
+//
+// Hashed file names so the script and styles can be cached for good while the page itself is
+// never cached, and a size budget: this is loaded over a phone's connection, on the way to
+// approving something that is waiting.
+import { build } from "esbuild";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, "..", "public");
+/** The most the script and styles together may weigh, gzipped. */
+const BUDGET = 60 * 1024;
+/** What of the desktop app this page is built from, and nothing else of it. */
+const SHARED = [/^\.\.\/desktop\/src\/reduce\.ts$/, /^\.\.\/desktop\/src\/delivery\/model\.ts$/, /^\.\.\/desktop\/src\/design\/tokens\.css$/, /^\.\.\/desktop\/src\/fonts\/[^/]+\.woff2$/];
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+const result = await build({
+  absWorkingDir: join(here, ".."),
+  entryPoints: { app: "phone/src/main.tsx", style: "phone/src/app.css" },
+  bundle: true,
+  minify: true,
+  format: "esm",
+  target: ["es2022", "safari16", "chrome110"],
+  jsx: "automatic",
+  jsxImportSource: "preact",
+  loader: { ".woff2": "file" },
+  outdir: join(out, "assets"),
+  entryNames: "[name]-[hash]",
+  assetNames: "[name]-[hash]",
+  metafile: true,
+  logLevel: "warning",
+});
+
+const outputs = Object.keys(result.metafile.outputs);
+const named = (suffix) => "/" + relative(out, join(here, "..", outputs.find((file) => file.endsWith(suffix)))).replaceAll("\\", "/");
+const page = readFileSync(join(here, "pair.html"), "utf8").replace("__JS__", named(".js")).replace("__CSS__", named(".css"));
+writeFileSync(join(out, "pair.html"), page);
+
+const strays = Object.keys(result.metafile.inputs).filter((input) => input.startsWith("../") && !SHARED.some((allowed) => allowed.test(input)));
+if (strays.length) throw new Error(`The phone page may not be built from: ${strays.join(", ")}`);
+const weight = outputs.filter((file) => /\.(js|css)$/.test(file)).reduce((sum, file) => sum + gzipSync(readFileSync(join(here, "..", file))).length, 0);
+if (weight > BUDGET) throw new Error(`The phone page is ${weight} bytes gzipped; its budget is ${BUDGET}.`);
+console.log(`phone page: ${(weight / 1024).toFixed(1)} KB gzipped of ${BUDGET / 1024}`);

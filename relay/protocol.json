@@ -1,0 +1,18 @@
+{
+  "closes": {
+    "refused": 4403,
+    "offline": 4404,
+    "replaced": 4409,
+    "too_big": 4413,
+    "too_many": 4429
+  },
+  "max_message": 65536,
+  "max_phones": 8,
+  "id_length": 22,
+  "ping": "ping",
+  "pong": "pong",
+  "account_header": "x-oya-account-key",
+  "recheck_seconds": 900,
+  "good_for_seconds": 3600,
+  "renew_at_most_every_seconds": 60
+}

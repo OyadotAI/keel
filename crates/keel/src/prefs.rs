@@ -77,10 +77,26 @@ impl Prefs {
     }
 
     pub fn remember(project: &Utf8Path) {
-        let mut prefs = Self::load();
-        prefs.last_project = Some(project.to_owned());
-        prefs.onboarded = true;
-        prefs.save();
+        Self::update(|prefs| {
+            prefs.last_project = Some(project.to_owned());
+            prefs.onboarded = true;
+        });
+    }
+
+    /// Who can reach this Keel from now on; see [`Prefs::bind`].
+    pub fn set_bind(mode: &str) {
+        Self::update(|prefs| prefs.bind = Some(mode.to_string()));
+    }
+
+    /// Load, change and save under the file's lock. Every daemon and the gateway share this
+    /// file, and an unlocked read-then-write lost whichever change came second.
+    fn update(change: impl FnOnce(&mut Self)) {
+        let Some(p) = path() else { return };
+        let _ = crate::writes::locked(std::path::Path::new(p.as_str()), || {
+            let mut prefs = Self::load();
+            change(&mut prefs);
+            prefs.save();
+        });
     }
 }
 

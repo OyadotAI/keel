@@ -1,0 +1,17 @@
+{
+  "answer": "BMaxXVjFBXn5b0HtNW1qggnB1uVVvXtIPX+0GwCwYSacDQcxm9oNCoz6rnnJmkBzyHab/BeMRPxz+c5sA2X7aTEEwQyM6EYi2QiZcjInT7ayrH1C1ljrNJSHIr0LYqkzGQga6Q78D/cCTrvJ1o+0C4pXlFBj95IS/udmJYLx2Z8c0Z3vEMdXqQFHNeMgCUrVsRKoADMYkRPDKGaehcG4sp3vYzX+deO4qKNvhnK2rYpey2+3WymHIyT27kGTwWbk43w=",
+  "confirm": "794759",
+  "hello": "BBhDfz9+gWlmZFwVcSxsHf8EIo5JU4EKqcD8HCqDzgip1GZmrYFmtPO4sgbsW64ZwjBppDVJfCntW9CRZH7FO+Y=",
+  "opened": [
+    "one",
+    "two",
+    "three"
+  ],
+  "pin": "HqxElayEaoQH2QlF3HAMLO6N4p13viRN8CaYZw21s_U",
+  "rendezvous": "vector-rendezvous-id-22",
+  "sealed": [
+    "2RQc3BMjYC+g6Oupcn02JGEH4w==",
+    "0tYn6ox0WeylCyWMs+LOd25N1A==",
+    "2o7TmuJvgge7k4eVH4PNHOGqxPas"
+  ]
+}

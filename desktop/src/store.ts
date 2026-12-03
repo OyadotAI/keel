@@ -23,6 +23,7 @@ import { acceptedReceipt, backToComposer, composerAfterSend, submissionBlock, ty
 import { requestChatFocus } from "./chat-focus";
 import { createReferenceActions } from "./reference-actions";
 import { createQuestionActions } from "./question-actions";
+import { createLanePublisher } from "./lane-publisher";
 import { createTrustController, type TrustRequest } from "./project-trust";
 import { acknowledgeQuestion, resolvedQuestion, type QuestionDrafts } from "./question-drafts";
 
@@ -410,6 +411,8 @@ export const useStore = create<State>()((set, getState, api) => {
   const references = createReferenceActions({ read: getState, patch: lane, endpoint, persist: () => save(getState()), subscribe: api.subscribe });
   const questionActions = createQuestionActions({ read: getState, patch: lane, persist: () => save(getState()), draft: (id, text) => getState().draft(id, text) });
   const starting = new Map<string, Promise<Endpoint>>();
+  /// A paired phone reads the lanes from the daemon, which knows only what is published here.
+  const publishLanes = createLanePublisher({ read: getState, endpoint: (path) => getState().projects[path]?.endpoint, post, subscribe: api.subscribe });
 
   /// The daemon for a project, started on first use. One start per project at a time: two
   /// callers asking at once — a lane replaying while the project opens — share it.
@@ -596,6 +599,7 @@ export const useStore = create<State>()((set, getState, api) => {
     },
     connected: (path, ep) => {
       void refreshDelivery(ep);
+      publishLanes(path);
       // Whatever happened in the gap is gone: read everything this daemon owns, once.
       trust(path, ep);
       setup(path, ep);
