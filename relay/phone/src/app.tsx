@@ -198,11 +198,22 @@ function AppRoot() {
         if (!project) return;
         stop();
         location.hash = `#lane/${project.id}/${encodeURIComponent(lane)}`;
+        void invoke<string | null>("debug_say").then((words) => words && say(words)).catch(() => undefined);
       });
     }).catch(() => undefined);
   }
   if (app) return <App app={app} homeNotice={<Notifications app={app} />} />;
   return starting ? <Connecting /> : <Unpaired use={use} said={failed ? "failed" : "start"} />;
+}
+
+/** A development build's `--say`: types into the lane's own field and presses its own Send,
+ *  once the lane has drawn them, so the path under test is the one a thumb takes. */
+function say(words: string, tries = 40) {
+  const field = document.querySelector<HTMLTextAreaElement>(".compose textarea");
+  if (!field || field.disabled) return void (tries && setTimeout(() => say(words, tries - 1), 250));
+  field.value = words;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  setTimeout(() => document.querySelector<HTMLButtonElement>(".compose .go.send")?.click(), 300);
 }
 
 openFromNotifications();

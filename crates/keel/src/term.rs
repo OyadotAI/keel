@@ -163,6 +163,10 @@ pub async fn ws(
         }
         _ => None,
     };
+    let lane = match &launch {
+        Launch::Agent { lane, .. } => lane.clone(),
+        Launch::Shell => None,
+    };
     // The desktop app offers `keel` beside its token (`pair::app_token`); a browser closes a
     // socket whose server picked none of the protocols it offered.
     ws.protocols(["keel"])
@@ -184,7 +188,7 @@ pub async fn ws(
                     return;
                 }
             }
-            session(socket, checkout.to_string(), launch, size).await
+            session(socket, checkout.to_string(), launch, size, lane).await
         })
 }
 
@@ -192,6 +196,99 @@ pub async fn ws(
 enum Cmd {
     Input(Vec<u8>),
     Resize(u16, u16),
+}
+
+/// The terminals a lane's agent runs in, by lane, so a paired phone can type into one: the
+/// same PTY the window draws, so what the phone sends is what the person would have typed.
+/// Each entry carries the id of the socket that put it there, so a socket that closes after
+/// a newer one took the lane removes nothing of the newer one's.
+type Typists = std::collections::HashMap<String, (u64, std::sync::mpsc::Sender<Cmd>)>;
+
+fn typists() -> &'static std::sync::Mutex<Typists> {
+    static TYPISTS: std::sync::OnceLock<std::sync::Mutex<Typists>> = std::sync::OnceLock::new();
+    TYPISTS.get_or_init(Default::default)
+}
+
+/// One terminal's place in [`typists`], for as long as its socket is open.
+struct Typist(String, u64);
+
+impl Typist {
+    fn hold(lane: String, input: std::sync::mpsc::Sender<Cmd>) -> Self {
+        use crate::lock::Locked;
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        typists().locked().insert(lane.clone(), (id, input));
+        Typist(lane, id)
+    }
+}
+
+impl Drop for Typist {
+    fn drop(&mut self) {
+        use crate::lock::Locked;
+        let mut typists = typists().locked();
+        if typists.get(&self.0).is_some_and(|(id, _)| *id == self.1) {
+            typists.remove(&self.0);
+        }
+    }
+}
+
+/// The most a message typed from a phone may be: a prompt, not a file.
+const MAX_TYPED: usize = 64 * 1024;
+/// Between the words and the Enter. A TUI that reads both in one chunk can take the Enter as
+/// part of the paste (a newline in the box) rather than as "send".
+const SUBMIT_GAP: std::time::Duration = std::time::Duration::from_millis(80);
+
+#[derive(serde::Deserialize)]
+pub struct Typed {
+    lane: String,
+    text: String,
+}
+
+/// The bytes a message is typed as. Several lines go as one bracketed paste, which every agent's
+/// TUI reads as text in the box: typed raw, each newline would be an Enter and send a fragment.
+fn keystrokes(text: &str) -> Vec<u8> {
+    if text.contains('\n') {
+        format!("\x1b[200~{text}\x1b[201~").into_bytes()
+    } else {
+        text.as_bytes().to_vec()
+    }
+}
+
+/// `POST /api/term/send`: type `text` into the lane's agent terminal and press Enter.
+///
+/// What a phone does to talk to a terminal lane. It writes to the PTY the window already runs,
+/// rather than starting a turn of its own, so the terminal stays the one place the conversation
+/// happens and the window shows the words arriving as if typed. Refused when no terminal is
+/// open for the lane, which the phone says rather than sending into nothing.
+pub async fn send(axum::Json(typed): axum::Json<Typed>) -> Response {
+    // no-blocking: hands bytes to the PTY's own thread over a channel.
+    use crate::lock::Locked;
+    use axum::http::StatusCode;
+    let text = typed.text.trim_end();
+    if text.trim().is_empty() || text.len() > MAX_TYPED {
+        return (
+            StatusCode::BAD_REQUEST,
+            "Nothing to send, or too much at once.",
+        )
+            .into_response();
+    }
+    let input = typists()
+        .locked()
+        .get(&typed.lane)
+        .map(|(_, tx)| tx.clone());
+    let Some(input) = input else {
+        return (
+            StatusCode::CONFLICT,
+            "This lane's terminal isn't open on the computer. Open it there, then send again.",
+        )
+            .into_response();
+    };
+    if input.send(Cmd::Input(keystrokes(text))).is_err() {
+        return (StatusCode::CONFLICT, "This lane's terminal just closed.").into_response();
+    }
+    tokio::time::sleep(SUBMIT_GAP).await;
+    let _ = input.send(Cmd::Input(b"\r".to_vec()));
+    axum::Json(serde_json::json!({ "ok": true })).into_response()
 }
 
 /// What the pty sends back.
@@ -226,12 +323,20 @@ fn foreground(pid: i32) -> Option<String> {
     program_name(&String::from_utf8_lossy(&out.stdout))
 }
 
-async fn session(socket: WebSocket, cwd: String, launch: Launch, size: (u16, u16)) {
+async fn session(
+    socket: WebSocket,
+    cwd: String,
+    launch: Launch,
+    size: (u16, u16),
+    lane: Option<String>,
+) {
     use futures_util::{SinkExt, StreamExt};
     let (mut sender, mut receiver) = socket.split();
 
     let (out_tx, mut out_rx) = tokio::sync::mpsc::channel::<Out>(256);
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<Cmd>();
+    // A lane's agent terminal can be typed into from a second screen while this socket owns it.
+    let typist = lane.map(|lane| Typist::hold(lane, cmd_tx.clone()));
 
     // The pty master is Send but not Sync, so it cannot live in an async task that awaits. One
     // owning thread holds it, reads from it, and applies commands; the async side only moves bytes.
@@ -282,6 +387,10 @@ async fn session(socket: WebSocket, cwd: String, launch: Launch, size: (u16, u16
         }
     }
 
+    // Before the channel's own end: the registry holds a second sender, and the PTY thread ends
+    // its program only when every sender is gone. Left until the function returned, a closed
+    // terminal kept its agent running with nothing on screen that owned it.
+    drop(typist);
     drop(cmd_tx);
     pump.abort();
     let _ = spawned.join();
@@ -753,6 +862,75 @@ fn pty_thread(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn typed(lane: &str, text: &str) -> axum::Json<Typed> {
+        axum::Json(Typed {
+            lane: lane.into(),
+            text: text.into(),
+        })
+    }
+
+    fn bytes(rx: &std::sync::mpsc::Receiver<Cmd>) -> Vec<Vec<u8>> {
+        rx.try_iter()
+            .filter_map(|c| match c {
+                Cmd::Input(b) => Some(b),
+                Cmd::Resize(..) => None,
+            })
+            .collect()
+    }
+
+    /// A phone typing into a lane with no terminal open is told so, not sent into nothing.
+    #[tokio::test]
+    async fn typing_into_a_lane_with_no_terminal_is_refused() {
+        let reply = send(typed("no-terminal-lane", "hello")).await;
+        assert_eq!(reply.status(), axum::http::StatusCode::CONFLICT);
+    }
+
+    /// The words reach the lane's PTY and then an Enter, as the person would type them; several
+    /// lines go as one paste, so a newline is never an Enter that sends half a message.
+    #[tokio::test]
+    async fn a_typed_message_is_its_words_then_enter() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _held = Typist::hold("typed-lane".into(), tx);
+        assert!(
+            send(typed("typed-lane", "run the tests"))
+                .await
+                .status()
+                .is_success()
+        );
+        assert_eq!(bytes(&rx), vec![b"run the tests".to_vec(), b"\r".to_vec()]);
+        assert!(
+            send(typed("typed-lane", "one\ntwo"))
+                .await
+                .status()
+                .is_success()
+        );
+        assert_eq!(
+            bytes(&rx),
+            vec![b"\x1b[200~one\ntwo\x1b[201~".to_vec(), b"\r".to_vec()]
+        );
+        assert_eq!(
+            send(typed("typed-lane", "  ")).await.status(),
+            axum::http::StatusCode::BAD_REQUEST
+        );
+    }
+
+    /// A socket that closes after a newer one took its lane leaves the newer one typeable.
+    #[tokio::test]
+    async fn an_older_terminal_closing_keeps_the_newer_one() {
+        let (old_tx, _old_rx) = std::sync::mpsc::channel();
+        let (new_tx, new_rx) = std::sync::mpsc::channel();
+        let old = Typist::hold("retaken-lane".into(), old_tx);
+        let _new = Typist::hold("retaken-lane".into(), new_tx);
+        drop(old);
+        assert!(
+            send(typed("retaken-lane", "still here"))
+                .await
+                .status()
+                .is_success()
+        );
+        assert_eq!(bytes(&new_rx).len(), 2);
+    }
 
     /// A shell starts at the size the page measured, so its first prompt is drawn for the panel
     /// it is in; a size that is not a measurement falls back to 80×24.

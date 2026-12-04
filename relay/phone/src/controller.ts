@@ -87,6 +87,12 @@ export function readOnly(lane: LaneInfo): boolean {
   return lane.interface === "terminal" || lane.elsewhere;
 }
 
+/** A lane whose agent runs in a Keel terminal: the phone types into that terminal, as the
+ *  person would at the computer, rather than starting a turn of its own. */
+export function typed(lane: LaneInfo): boolean {
+  return lane.interface === "terminal";
+}
+
 /** Why a lane cannot be opened on a phone; nothing when it can. */
 export function closedBecause(lane: LaneInfo): string | undefined {
   if (lane.isolated && !lane.wt) return "Not started yet · send its first message on the computer";
@@ -368,11 +374,12 @@ export function start(pairing: Pairing | "bad" | undefined, seams: Seams): Contr
       here({ failed: "Not sent. This lane isn’t open on the computer right now." });
       return false;
     }
-    if (readOnly(l)) return false;
+    if (readOnly(l) && !typed(l)) return false;
     here({ sending: true, failed: undefined });
     const base = `/p/${open.project}/api/chat`;
     try {
-      if (open.view.running) await steer(`${base}/control`, open.lane, text);
+      if (typed(l)) await calls.post(`/p/${open.project}/api/term/send`, { lane: open.lane, text });
+      else if (open.view.running) await steer(`${base}/control`, open.lane, text);
       else {
         const session = open.view.session ?? (l.known ? l.session : undefined);
         const body = { id: (seams.uuid ?? uuid)(), lane: open.lane, prompt: text, mode: "acceptEdits", provider: l.agent, session, wt: l.wt, model: l.model, effort: l.effort, auto_commit: true };

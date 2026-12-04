@@ -102,6 +102,7 @@ The streams worth knowing:
 | `/api/session/tail?id=<session>&agent=<agent>&ops=1&from=0&reader=1[&wt=]` | A terminal lane, or one running outside the app, followed from its transcript: the same `turn` ops plus `observation`, `fact` and `ended`. Only lanes published with `follows: true` have one. **Pass `reader=1`**: without it the stream is taken for the window's and runs the turn's checks and commit a second time. |
 | `/api/approve/open?lane=` and `/api/approve/answer` | The cards waiting for an answer in a lane, and answering one. Read it again on every `pending` event. |
 | `/api/term/ws` | A terminal, over WebSocket. A text frame is the tab title, not output. |
+| `POST /api/term/send` `{lane, text}` | Types `text` into the agent terminal the window has open for `lane` and presses Enter: how a second screen talks to a terminal lane. `409` when no terminal is open for it. |
 | `/api/stream?path=<path and query>` | Any event stream above, carried over a WebSocket. |
 
 **Do not call `/api/approve/poll`.** It is the desktop window's, and it takes the cards it
@@ -242,15 +243,16 @@ session is gone; connect again and resume streams with `after=<last seq>`.
 The first client is a page, not an app: the relay serves it at `/pair`, so scanning the 4G QR
 with a phone's camera opens it with nothing to install. Its source is `relay/phone/`. It pairs,
 lists the open projects and their lanes, follows one chat lane's turn, sends a message, stops a
-turn, and answers permission and question cards. A terminal lane opens read-only: its turns and
-cards, with typing left to the computer. A question an agent asks in its own terminal rather
+turn, and answers permission and question cards. A terminal lane shows its turns and cards, and a
+message is typed into the computer's terminal for it (`/api/term/send`); a lane running outside
+the app is read-only. A question an agent asks in its own terminal rather
 than through Keel's hook is answered there: the page says the lane is waiting when the daemon
 knows it (`terminal.attention`, which Codex reports), and Antigravity's own prompt does not
 report itself yet, so on the phone such a lane reads as working. It keeps the pairing in the browser's storage
 for that origin: anyone holding the unlocked phone can use it, and removing the phone in
 Settings › Devices is what ends it.
 
-Not in it yet: typing into or stopping a terminal lane, diffs and git, starting or finishing lanes, the preview and
+Not in it yet: stopping a terminal lane, diffs and git, starting or finishing lanes, the preview and
 Browser tabs, settings, plans and forms (those cards say "Answer this on the computer"), and
 Wi-Fi or Tailscale pairing, because an `https://` page may not call a plain `http://` address.
 

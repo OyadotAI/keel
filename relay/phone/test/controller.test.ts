@@ -249,13 +249,23 @@ test("a terminal lane follows its transcript as a reader, from the start on ever
   await far.until(() => !state().open!.view.running);
 });
 
-test("a terminal lane is never typed into or stopped from the phone", async () => {
+test("a terminal lane is typed into on the computer's terminal, never sent a turn or stopped", async () => {
   const { far, state, app } = await begin({ token: "tok", confirmed: true }, { lane: TERMINAL });
   await far.until(() => state().projects);
   app.open("p1", "lane-1");
   await far.until(() => state().open);
-  expect(await app.send("also lint")).toBe(false);
+  expect(await app.send("also lint")).toBe(true);
   await app.stop();
+  const posts = far.asked.filter((a) => a.method === "POST");
+  expect(posts).toEqual([expect.objectContaining({ path: "/p/p1/api/term/send", body: { lane: "lane-1", text: "also lint" } })]);
+});
+
+test("a lane running outside the app is not typed into from the phone", async () => {
+  const { far, state, app } = await begin({ token: "tok", confirmed: true }, { lane: { elsewhere: true, follows: true } });
+  await far.until(() => state().projects);
+  app.open("p1", "lane-1");
+  await far.until(() => state().open);
+  expect(await app.send("also lint")).toBe(false);
   expect(far.asked.some((a) => a.method === "POST")).toBe(false);
 });
 

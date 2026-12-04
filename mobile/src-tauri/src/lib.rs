@@ -27,6 +27,17 @@ fn debug_open() -> Option<String> {
     args.iter().position(|a| a == "--open").and_then(|i| args.get(i + 1).cloned())
 }
 
+/// In a development build, words to type into the opened lane's field and send (`--say <text>`),
+/// so a script can check that a message typed on the phone reaches the computer.
+#[tauri::command]
+fn debug_say() -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().position(|a| a == "--say").and_then(|i| args.get(i + 1).cloned())
+}
+
 /// In a development build, a line from the page into the system log, for a script to read.
 #[tauri::command]
 fn debug_log(text: String) {
@@ -51,6 +62,7 @@ pub fn run() {
             direct::direct_cancel,
             debug_link,
             debug_open,
+            debug_say,
             debug_log,
         ])
         .run(tauri::generate_context!())

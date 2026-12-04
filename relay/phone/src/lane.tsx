@@ -1,8 +1,8 @@
-// The third screen: one lane's turns, the cards holding it, and the composer (or, on a terminal
-// lane, the line saying typing happens on the computer).
-import { useEffect, useRef, useState } from "preact/hooks";
+// The third screen: one lane's turns, the cards holding it, and the composer: a terminal lane's
+// types into the computer's terminal; a lane running outside Oya Factory says to type there.
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Card } from "./cards";
-import { laneState, readOnly, waiting, type Controller, type LaneInfo, type Open, type State } from "./controller";
+import { laneState, readOnly, typed, waiting, type Controller, type LaneInfo, type Open, type State } from "./controller";
 import { STATE_WORD } from "./home";
 import { Icon, Spinner } from "./icons";
 import { TurnView } from "./turn";
@@ -37,13 +37,15 @@ function placeholder(state: ReturnType<typeof laneState>, online: boolean): stri
 }
 
 /** The round button: Send when there are words, Stop when a turn runs and there are none. */
-function Go({ text, running, open, online, send, stop }: { text: string; running: boolean; open: Open; online: boolean; send(): void; stop(): void }) {
+function Go({ text, running, open, online, send, stop }: { text: string; running: boolean; open: Open; online: boolean; send(): void; stop?(): void }) {
   if (open.sending) return <button class="go send" disabled aria-label="Sending"><Spinner size={18} /></button>;
-  if (running && !text.trim()) return <button class="go stop" aria-label="Stop" disabled={!online} onClick={stop}><Icon name="stop" size={18} /></button>;
+  if (running && !text.trim() && stop) return <button class="go stop" aria-label="Stop" disabled={!online} onClick={stop}><Icon name="stop" size={18} /></button>;
   return <button class="go send" aria-label="Send" disabled={!online || !text.trim()} onClick={send}><Icon name="up" size={18} /></button>;
 }
 
-function Composer({ open, app, online }: { open: Open; app: Controller; online: boolean }) {
+/** The field and its button. In a terminal lane the words are typed into the computer's
+ *  terminal, and there is no Stop: interrupting a terminal agent is done at the terminal. */
+function Composer({ open, app, online, terminal }: { open: Open; app: Controller; online: boolean; terminal: boolean }) {
   const [text, setText] = useState(() => readDraft(open.lane));
   const box = useRef<HTMLTextAreaElement>(null);
   const write = (next: string) => {
@@ -70,13 +72,13 @@ function Composer({ open, app, online }: { open: Open; app: Controller; online: 
           disabled={!online || open.sending}
           onInput={(e) => write((e.target as HTMLTextAreaElement).value)}
         />
-        <Go text={text} running={open.view.running} open={open} online={online} send={() => void send()} stop={() => void app.stop()} />
+        <Go text={text} running={open.view.running} open={open} online={online} send={() => void send()} stop={terminal ? undefined : () => void app.stop()} />
       </div>
     </footer>
   );
 }
 
-/** In place of the composer on a lane whose agent runs in a terminal: only the computer types. */
+/** In place of the composer on a lane running outside Oya Factory: only the computer types. */
 function Watching({ open, lane }: { open: Open; lane: LaneInfo }) {
   const where = lane.interface === "terminal" ? "Terminal lane" : "Outside Oya Factory";
   return (
@@ -112,7 +114,8 @@ function useFollow(deps: unknown[]) {
   const atBottom = useRef(true);
   const [behind, setBehind] = useState(false);
   const pin = () => scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight);
-  useEffect(() => {
+  // Before paint, so a lane opens at its end rather than being seen scrolling there.
+  useLayoutEffect(() => {
     if (atBottom.current) pin();
     else setBehind(true);
   }, deps);
@@ -145,7 +148,8 @@ export function LaneScreen({ state, app }: { state: State; app: Controller }) {
   const cards = waiting(open);
   const { scroller, scrolled, behind, toBottom } = useFollow([open.view, cards.length]);
   const now = laneState(undefined, undefined, open);
-  const watched = !!info && readOnly(info);
+  const terminal = !!info && typed(info);
+  const watched = !!info && readOnly(info) && !terminal;
   return (
     <main class="lane">
       <header class="bar">
@@ -158,13 +162,14 @@ export function LaneScreen({ state, app }: { state: State; app: Controller }) {
       <div class="turns" ref={scroller} onScroll={scrolled}>
         {!open.view.loaded && <p class="connecting pad" role="status"><Spinner />Reading this lane…</p>}
         {open.view.loaded && turns.length === 0 && <p class="dim pad">{watched ? "Nothing here yet. Start it on the computer." : "Nothing here yet. Send a message to start."}</p>}
-        {!earlier && turns.length > RECENT_TURNS && <button class="link" onClick={() => setEarlier(true)}>Show earlier</button>}
-        {shown.map((turn) => <TurnView key={turn.id} turn={turn} />)}
+        {open.view.loaded && !earlier && turns.length > RECENT_TURNS && <button class="link" onClick={() => setEarlier(true)}>Show earlier</button>}
+        {/* Drawn once caught up: a replay arrives in batches, and drawing each one is a scroll. */}
+        {open.view.loaded && shown.map((turn) => <TurnView key={turn.id} turn={turn} />)}
       </div>
       <div class="lane-foot">
         {behind && <button class="jump" onClick={toBottom}>New activity</button>}
         <Dock open={open} app={app} />
-        {watched ? <Watching open={open} lane={info} /> : <Composer key={open.lane} open={open} app={app} online={state.status.kind === "online"} />}
+        {watched ? <Watching open={open} lane={info} /> : <Composer key={open.lane} open={open} app={app} online={state.status.kind === "online"} terminal={terminal} />}
       </div>
     </main>
   );

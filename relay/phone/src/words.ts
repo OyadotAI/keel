@@ -23,4 +23,4 @@ export const STILL_TRYING_MS = 30_000;
 export const spaced = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
 /** What is not on the phone yet, said rather than discovered. */
-export const NOT_YET = "Not on the phone yet: typing into terminals, diffs, starting or finishing lanes, previews and settings.";
+export const NOT_YET = "Not on the phone yet: stopping a terminal lane, diffs, starting or finishing lanes, previews and settings.";

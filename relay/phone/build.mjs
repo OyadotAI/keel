@@ -40,7 +40,10 @@ const result = await build({
 
 const outputs = Object.keys(result.metafile.outputs);
 const named = (suffix) => "/" + relative(out, join(here, "..", outputs.find((file) => file.endsWith(suffix)))).replaceAll("\\", "/");
-const page = readFileSync(join(here, "pair.html"), "utf8").replace("__JS__", named(".js")).replace("__CSS__", named(".css"));
+// The app is an app: a tap is never a zoom, as in any native one. The web page keeps pinch-zoom,
+// which a browser reader may need and expects.
+const viewport = app ? "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" : "width=device-width, initial-scale=1, viewport-fit=cover";
+const page = readFileSync(join(here, "pair.html"), "utf8").replace("__JS__", named(".js")).replace("__CSS__", named(".css")).replace(/(<meta name="viewport" content=")[^"]*/, `$1${viewport}`);
 writeFileSync(join(out, app ? "index.html" : "pair.html"), page);
 
 const strays = Object.keys(result.metafile.inputs).filter((input) => input.startsWith("../") && !SHARED.some((allowed) => allowed.test(input)));

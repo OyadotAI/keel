@@ -37,6 +37,8 @@ body {
   letter-spacing: -0.01em;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  /* No double-tap zoom: a second quick tap on a row is a tap, not a zoom. */
+  touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
   overflow-wrap: anywhere;
 }
